@@ -1,6 +1,7 @@
 import { SHARE_SCOPED } from '../../../../shared/bots/bot-share-rpc-methods'
 import { botShareScopeOf } from '../../../bots/team-share/bot-share-chats'
 import { botShareScopedView } from '../../../bots/team-share/bot-share-scoped-view'
+import { customConnectorListFacts } from '../../../connector-cloud/custom-connector-server'
 import { defineMethod } from '../core'
 import { itemsSeenForViewer, itemsViewerOf } from './bots-items-owner-person'
 import { listedBotsFacts, listedNeedsYouFacts, needsLegacyBotCounts } from './bots-list-facts'
@@ -22,6 +23,7 @@ export const BOT_LIST_METHOD = defineMethod({
   // connectorNeedsSignIn: Orca Cloud refused this host's sign-in, so nothing reaches its bots.
   // connectorStatus: signed out, needs sign-in (the app is signed in but the connector refuses it),
   // can't reach Orca Cloud, refused (connectorMessage says why), or ok; absent without Orca Cloud.
+  // connectorCustomServer: the link is to the owner's own connector server, which needs no Orca sign-in.
   // signInServer: this host's name when it is a headless server, whose signed-out copy names it;
   // null with a window (an older host omits it, so the CLI can't tell which).
   handler: async (_params, context) => {
@@ -61,6 +63,7 @@ export const BOT_LIST_METHOD = defineMethod({
         githubWorkflows: false,
         githubCiFinished: false
       }),
+      ...customConnectorListFacts(),
       signInServer
     }
   }

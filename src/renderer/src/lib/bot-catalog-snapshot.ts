@@ -73,6 +73,7 @@ export function publishBots(
     needsYouStaleInMs?: number
     connectorNeedsSignIn?: boolean
     connectorStatus?: BotHostConnectorStatus
+    connectorCustomServer?: boolean
   },
   hostId: ExecutionHostId = LOCAL_EXECUTION_HOST_ID
 ): void {
@@ -109,6 +110,7 @@ export function publishBots(
     }
     entry.connectorNeedsSignIn = answer.connectorNeedsSignIn === true
     entry.connectorStatus = answer.connectorStatus
+    entry.connectorCustomServer = answer.connectorCustomServer === true
   }
   // An answer that changes nothing tells no one: every bot reader (sidebar, tab rows, Cmd+J, open
   // chats) would otherwise render again on each host notice.
@@ -287,6 +289,10 @@ export function readBotHostConnectorStatus(
   hostId: ExecutionHostId
 ): BotHostConnectorStatus | undefined {
   return entryOf(hostId)?.connectorStatus
+}
+
+export function readBotHostCustomConnector(hostId: ExecutionHostId): boolean {
+  return entryOf(hostId)?.connectorCustomServer ?? false
 }
 
 export function readBotWebhooks(hostId: ExecutionHostId): boolean | undefined {

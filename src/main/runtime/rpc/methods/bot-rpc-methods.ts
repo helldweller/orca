@@ -31,6 +31,7 @@ import { BOT_SHARE_PHONE_METHODS } from './bots-share-phone'
 import { BOT_SHARE_RECEIVE_METHODS } from './bots-share-receive'
 import { BOT_LINKS_METHODS } from './bots-links'
 import { BOT_CONNECTORS_METHOD } from './bots-connectors'
+import { BOT_CONNECTOR_SERVER_METHODS } from './bots-connector-server'
 import { BOT_TOOLS_METHODS } from './bots-tools'
 import { BOT_TOOLS_HOST_MCP_METHODS } from './bots-tools-host-mcp'
 import { BOT_TOOLS_OWNED_SIGN_IN_METHODS } from './bots-tools-owned-sign-in'
@@ -75,6 +76,7 @@ export const BOT_RPC_METHODS = [
   ...BOT_SHARE_RECEIVE_METHODS,
   ...BOT_LINKS_METHODS,
   BOT_CONNECTORS_METHOD,
+  ...BOT_CONNECTOR_SERVER_METHODS,
   ...BOT_TOOLS_METHODS,
   ...BOT_TOOLS_HOST_MCP_METHODS,
   ...BOT_TOOLS_OWNED_SIGN_IN_METHODS,

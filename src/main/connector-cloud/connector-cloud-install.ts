@@ -9,15 +9,13 @@ import { installConnectorStopCoverage } from '../native-chat/agent-session-journ
 import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import { runtimeConversationHost } from '../external-conversations/external-conversation-runtime-host'
 import { takesSharePhones } from './connector-share-phones'
-import { getOrcaCloudAuthConfig } from '../orca-profiles/cloud-auth/profile-cloud-auth-config'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
 import { ConnectorCloud } from './connector-cloud'
-import { resolveConnectorOrigin } from './connector-origin'
+import { connectorLink } from './connector-link'
 import type { ConnectorGitHubInstallations } from './connector-github-installations'
 import type { ConnectorRuntimeKind } from './connector-machine'
 import { connectorBots, displayText, type ConnectorPlacesStore } from './connector-places'
-import { connectorAccount, desktopConnectorCredentials } from './connector-token-mint'
 import * as shares from '../bots/bot-team-share-deliveries'
 import { connectorTriggers, runTriggerDelivery } from './connector-triggers'
 import { hostNeedsConnector } from './connector-connection-need'
@@ -64,7 +62,7 @@ export type ConnectorCloudHost = {
   onHelloAnswered?: () => void
 }
 
-/** The connector acts as this host's own signed-in Orca account; null without Orca Cloud auth config. */
+/** This host's connector, as `connectorLink` says; null without one. */
 export function createConnectorCloud({
   runtime,
   store,
@@ -76,8 +74,8 @@ export function createConnectorCloud({
   google,
   onHelloAnswered
 }: ConnectorCloudHost): ConnectorCloud | null {
-  const auth = getOrcaCloudAuthConfig()
-  if (!auth.configured) {
+  const link = connectorLink(userDataPath)
+  if (!link) {
     return null
   }
   const environment = getAppEnvironment()
@@ -164,10 +162,8 @@ export function createConnectorCloud({
   const slackDrain = installRuntimeBotItemSlackDrain(runtime, store)
   return new ConnectorCloud({
     userDataPath,
-    origin: resolveConnectorOrigin(process.env, environment.isPackaged()),
+    ...link,
     isFenced,
-    account: () => connectorAccount(userDataPath),
-    ...desktopConnectorCredentials(auth.config, userDataPath),
     onStatusChanged: () => runtime.notifyConnectorStatusChanged(),
     onAccountSwitched: () => {
       cancelConnectorConnectsForAccountChange()

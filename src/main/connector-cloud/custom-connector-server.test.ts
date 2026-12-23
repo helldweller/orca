@@ -38,6 +38,7 @@ const OWN_TOKEN = 'own-server-token'
 const settingsFile = () => join(home.dir, '.orca', 'custom-connector-server.enc')
 
 let requests: { url: string; token: string | null }[] = []
+let refusesToken = false
 
 function signInToOrca(): void {
   vi.stubEnv('ORCA_CLOUD_API_URL', AUTH)
@@ -83,6 +84,7 @@ async function restartedConnector() {
 beforeEach(() => {
   home.dir = mkdtempSync(join(tmpdir(), 'orca-custom-connector-'))
   requests = []
+  refusesToken = false
   vi.stubEnv('ORCA_CLOUD_API_URL', '')
   vi.stubEnv('ORCA_CLOUD_CLIENT_ID', '')
   vi.stubEnv('ORCA_CONNECTOR_URL', '')
@@ -101,6 +103,9 @@ beforeEach(() => {
   setMainHttpClient({
     fetch: async (url, init) => {
       requests.push({ url, token: new Headers(init?.headers).get('authorization') })
+      if (refusesToken) {
+        return Response.json({ error: 'invalid_token' }, { status: 401 })
+      }
       return url.startsWith(AUTH)
         ? Response.json({ connectorToken: 'orca-connector-token', expiresAt: FAR_FUTURE })
         : Response.json({})
@@ -176,6 +181,17 @@ describe('turned on', () => {
       { url: `${OWN}/v1/connector/poll`, token: `Bearer ${OWN_TOKEN}` },
       { url: `${OWN}/v1/shares/mine`, token: `Bearer ${OWN_TOKEN}` }
     ])
+  })
+
+  it('says so when the server refuses the token without a word', async () => {
+    await saveCustomConnectorServer({ enabled: true, url: OWN, token: OWN_TOKEN })
+    const cloud = await restartedConnector()
+    refusesToken = true
+    expect(await cloud?.call('/v1/connector/poll', {}, z.unknown())).toMatchObject({
+      ok: false,
+      status: 401,
+      message: expect.stringContaining('token')
+    })
   })
 
   it('takes http only for this computer', async () => {

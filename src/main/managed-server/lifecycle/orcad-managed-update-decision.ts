@@ -16,6 +16,7 @@ export type ManagedOrcadAutoUpdateSkip =
   | 'rolled-back'
   | 'failed-before'
   | 'migrating'
+  | 'other-build'
   | OrcadHostVersionRefusal
 
 /** Connect honors all skips; Update retries local failures/rollbacks; Force also lifts version skips. */
@@ -60,7 +61,11 @@ export function planOrcadUpdateForIntent(
     return { action: 'update' }
   }
   if (intent === 'connect') {
-    return planManagedOrcadAutoUpdate(input)
+    const { active } = input.record
+    // Fork: a host that already has another server, stock Orca's too, keeps it until Update.
+    return active !== null && active !== input.candidateVersion
+      ? { action: 'skip', reason: 'other-build' }
+      : planManagedOrcadAutoUpdate(input)
   }
   const { rolledBackFrom: _retried, ...record } = input.record
   return planManagedOrcadAutoUpdate({ ...input, record, failedBefore: false })
@@ -108,6 +113,9 @@ export function orcadUpdateSkipRefusal(
 ): string | null {
   if (plan.action !== 'skip' || plan.reason === 'current') {
     return null
+  }
+  if (plan.reason === 'other-build') {
+    return "This host already runs another build of Orca's server; choose Update to replace it."
   }
   return plan.reason === 'rolled-back'
     ? `This host's server rolled back from ${candidateVersion}, so a connect does not activate ` +

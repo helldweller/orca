@@ -1,17 +1,21 @@
 // The owner's own connector server instead of Orca Cloud's, encrypted in ~/.orca on the host that runs
 // the bots. Read once before the connector is installed, so a change applies after a restart.
 import { z } from 'zod'
+import { CONNECTOR_PATHS } from '../../shared/connectors/connector-cloud-paths'
 import { cleanCloudServiceOrigin } from '../../shared/network/cloud-service-url'
+import type { ConnectorServerCheckResult } from '../../shared/rpc-contract/bots-connector-server-params'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import { createEncryptedApiKeyFileStore } from '../credentials/encrypted-api-key-file-store'
 import { cancelUnreadResponseBody } from '../lib/unread-response-body'
 import { mainSessionFetch } from '../network/main-session-fetch'
 import { InvalidArgumentError } from '../runtime/rpc/rpc-argument-errors'
 import type { ConnectorCloudOptions } from './connector-cloud-options'
+import { requestConnector } from './connector-cloud-request'
 
 // One id whatever the address or token, so changing them keeps threads tied to their chats.
 const CUSTOM_CONNECTOR_ACCOUNT = 'custom-connector-server'
 const TOKEN_LIFETIME_MS = 60 * 60_000
+const CHECK_TIMEOUT_MS = 10_000
 
 const BAD_ADDRESS =
   'The custom connector server needs an https:// address with no path. http:// works only for localhost, 127.0.0.1 and [::1].'
@@ -33,17 +37,22 @@ const store = createEncryptedApiKeyFileStore({
   logScope: 'custom-connector'
 })
 
+const originOf = (url: string): string | null => cleanCloudServiceOrigin(url, true)
+const usableToken = (token: string): boolean => /^[\x21-\x7e]+$/.test(token)
+
 function problemWith({ enabled, url, token }: Settings): string | null {
   if (!enabled) {
     return null
   }
-  if (!cleanCloudServiceOrigin(url, true)) {
+  if (!originOf(url)) {
     return BAD_ADDRESS
   }
-  return /^[\x21-\x7e]+$/.test(token) ? null : BAD_TOKEN
+  return usableToken(token) ? null : BAD_TOKEN
 }
 
-async function readSettings(): Promise<Settings & { error: string | null }> {
+type ReadSettings = Settings & { error: string | null }
+
+async function readSettings(): Promise<ReadSettings> {
   try {
     const raw = await store.read()
     const settings =
@@ -57,8 +66,60 @@ async function readSettings(): Promise<Settings & { error: string | null }> {
 
 /** The saved settings, never the token itself. */
 export async function customConnectorServerState() {
-  const { enabled, url, token, error } = await readSettings()
-  return { enabled, url, hasToken: token !== '', ...(error ? { error } : {}) }
+  const saved = await readSettings()
+  const { enabled, url, token, error } = saved
+  // Not started yet: the connector will read what is saved now.
+  const restartNeeded =
+    started !== null &&
+    (enabled || started.enabled) &&
+    JSON.stringify(saved) !== JSON.stringify(started)
+  return { enabled, url, hasToken: token !== '', restartNeeded, ...(error ? { error } : {}) }
+}
+
+/** The typed token, else the saved one, which never goes to another address than its own. */
+async function tokenFor(url: string, typed: string | undefined): Promise<string> {
+  if (typed) {
+    return typed
+  }
+  const saved = await readSettings()
+  return originOf(saved.url) === originOf(url) ? saved.token : ''
+}
+
+/** Asks the server for its access requests: a read every connector answers, which changes nothing. */
+export async function checkCustomConnectorServer(asked: {
+  url: string
+  token?: string | undefined
+}): Promise<ConnectorServerCheckResult> {
+  const origin = originOf(asked.url)
+  if (!origin) {
+    return 'bad-address'
+  }
+  const token = await tokenFor(asked.url, asked.token)
+  if (!usableToken(token)) {
+    return 'no-token'
+  }
+  let answered = false
+  const result = await requestConnector(
+    {
+      fetchImpl: async (input, init) => {
+        const response = await mainSessionFetch(input, init)
+        answered = true
+        return response
+      },
+      url: `${origin}${CONNECTOR_PATHS.accessRequests}`,
+      method: 'GET',
+      token,
+      timeoutMs: CHECK_TIMEOUT_MS
+    },
+    z.object({ requests: z.array(z.unknown()) })
+  )
+  if (result.ok) {
+    return 'ok'
+  }
+  if (result.status === 401) {
+    return 'token-refused'
+  }
+  return !answered || (result.status ?? 0) >= 500 ? 'unreachable' : 'not-a-connector'
 }
 
 export async function saveCustomConnectorServer(
@@ -66,8 +127,8 @@ export async function saveCustomConnectorServer(
 ): Promise<void> {
   const settings = {
     enabled: next.enabled,
-    url: cleanCloudServiceOrigin(next.url, true) ?? next.url,
-    token: next.token ?? (await readSettings()).token
+    url: originOf(next.url) ?? next.url,
+    token: await tokenFor(next.url, next.token)
   }
   const problem = problemWith(settings)
   if (problem) {
@@ -92,16 +153,18 @@ type CustomConnectorServer = {
   error: string | null
 }
 
+let started: ReadSettings | null = null
 let loaded: CustomConnectorServer | null = null
 
 /** Never rejects: settings that can't be used stay on and say why. */
 export async function loadCustomConnectorServer(): Promise<void> {
-  const { enabled, url, token, error } = await readSettings()
+  started = await readSettings()
+  const { enabled, url, token, error } = started
   loaded = enabled
     ? {
         error,
         link: {
-          origin: cleanCloudServiceOrigin(url, true) ?? 'https://custom-connector.invalid',
+          origin: originOf(url) ?? 'https://custom-connector.invalid',
           account: () => CUSTOM_CONNECTOR_ACCOUNT,
           fetchImpl: fetchSayingRefusedToken,
           mintFor: () => async () =>

@@ -208,7 +208,7 @@ import {
   ComposioSetupCard,
   ComposioStartSetup
 } from './bots-composio-params'
-import { ConnectorServerSave } from './bots-connector-server-params'
+import { ConnectorServerCheck, ConnectorServerSave } from './bots-connector-server-params'
 import {
   BotDiscordDefaultBot,
   BotDiscordGuild,
@@ -1543,6 +1543,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.connect.start': ConnectorConnectStart,
   'bots.connect.wait': ConnectorConnectWait,
   'bots.connector.offer': BotConnectorOffer,
+  'bots.connectorServer.check': ConnectorServerCheck,
   'bots.connectorServer.get': null,
   'bots.connectorServer.save': ConnectorServerSave,
   'bots.connectors': BotConnectors,

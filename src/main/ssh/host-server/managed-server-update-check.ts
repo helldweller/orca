@@ -103,6 +103,7 @@ function skipped(
     case 'migrating':
       return { note: { state: reason }, reason: 'connected', recorded: false }
     case 'current':
+    case 'other-build':
       return { note: undefined, reason: 'connected', recorded: false }
   }
 }

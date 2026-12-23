@@ -778,6 +778,7 @@
     "bots.connect.start",
     "bots.connect.wait",
     "bots.connector.offer",
+    "bots.connectorServer.check",
     "bots.connectorServer.get",
     "bots.connectorServer.save",
     "bots.connectors",

@@ -1,3 +1,31 @@
+## About this fork
+
+**This is an unofficial fork of [Orca](https://github.com/stablyai/orca). It is not made or supported by Orca's authors.** For regular Orca, go there.
+
+Orca bots get Slack messages through Orca Cloud, whose connector service isn't in the open source repository. I wanted an open one on my own machine, with few changes to Orca. That is [orca-connector](https://github.com/helldweller/orca-connector): it connects to Slack, and Orca connects to it.
+
+**What's different**
+
+- Settings › Bots has a switch, address and token for your own connector server.
+- While the switch is on, Orca never falls back to Orca Cloud: if your server fails, you see an error.
+- In-app updates are always off: they would install regular Orca. Connecting over SSH doesn't update the Orca server there.
+
+**What you give up**
+
+- orca-connector handles only Slack. With the switch on, Orca's GitHub, Linear, Discord and webhook connectors don't work, nor does anything that needs an Orca account, such as phone access through it.
+- New Orca releases arrive late, after I merge them.
+- The connector protocol is internal to Orca and can change.
+
+With the switch off, bots use Orca Cloud as usual.
+
+Early version, based on Orca v1.4.322. No builds yet: [build from source](docs/development.md). Download links below are for regular Orca. All changes:
+
+```sh
+git fetch https://github.com/stablyai/orca tag v1.4.322 && git diff v1.4.322 origin/self-hosted-connectors
+```
+
+---
+
 <h1 align="center">
   <a href="https://orca.dev"><img src="resources/build/icon.png" alt="Orca" width="64" valign="middle" /></a> Orca
 </h1>

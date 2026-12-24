@@ -2468,7 +2468,40 @@
       "askAgentSwitch": "Ask before switching a bot’s agent",
       "askAgentSwitchDescription": "Switching agents in Home Chat also changes the bot’s default agent.",
       "queueFollowUps": "Queue follow-ups while a bot works",
-      "queueFollowUpsDescription": "Wait until the bot finishes. When off, it reads follow-ups at its next step. Slack is unaffected."
+      "queueFollowUpsDescription": "Wait until the bot finishes. When off, it reads follow-ups at its next step. Slack is unaffected.",
+      "connectorServer": {
+        "checkResult": {
+          "ok": "The server answered and took the token.",
+          "badAddress": "Use an https:// address with no path. http:// works only for localhost, 127.0.0.1 and [::1].",
+          "noToken": "Enter this server’s token.",
+          "unreachable": "No answer from this address.",
+          "tokenRefused": "The server doesn’t accept this token.",
+          "notAConnector": "This address answers, but not as a connector server."
+        },
+        "unreachable": "Can’t reach the connector server.",
+        "connected": "Connected.",
+        "on": "On. Orca connects once a bot has Slack.",
+        "warning": "While this is on, GitHub, Linear, Discord and webhooks from Orca Cloud don’t reach this computer, and a phone can’t open it with your Orca account.",
+        "warningOnHost": "While this is on, GitHub, Linear, Discord and webhooks from Orca Cloud don’t reach {{host}}.",
+        "address": "Address",
+        "token": "Token",
+        "tokenSaved": "Saved",
+        "replaceToken": "Replace",
+        "saving": "Saving…",
+        "save": "Save",
+        "checking": "Checking…",
+        "check": "Check",
+        "cancel": "Cancel",
+        "title": "Your own connector server",
+        "unsupported": "Orca on {{host}} doesn’t have this setting.",
+        "description": "Bots on this computer get Slack messages through a server you run instead of Orca Cloud. No Orca account needed.",
+        "descriptionOnHost": "Bots on {{host}} get Slack messages through a server you run instead of Orca Cloud. No Orca account needed.",
+        "restart": "Saved. Restart Orca to apply.",
+        "restartOnHost": "Saved. Restart Orca on {{host}} to apply.",
+        "restartNow": "Restart Orca",
+        "keywordSelfHosted": "self-hosted",
+        "addressPlaceholder": "https://connector.example.com"
+      }
     },
     "windowMaterial": {
       "description": "What shows behind translucent terminals. Requires restart.",

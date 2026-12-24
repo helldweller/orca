@@ -103,12 +103,8 @@ function buildUpdaterSetupOptions(
       const override = nativeSettings.getUI().releaseChannelOverride
       return isReleaseChannel(override) ? override : null
     },
-    getTeamUpdatePolicy: () =>
-      policy.applyEmergencyUpdateFloor(
-        getActiveTeamCapabilities()?.teamPolicy,
-        policy.getEmergencyUpdateFloor(),
-        app.getVersion()
-      ),
+    // Fork: every feed is upstream's, so any update would replace this build with stock Orca.
+    getTeamUpdatePolicy: () => ({ orgIds: [], disableUpdates: true }),
     onTeamUpdatePolicyChanged: (listener) => {
       const syncEmergencyFloor = policy.watchEmergencyUpdateFloor(listener)
       const syncPolicies = (): void => {

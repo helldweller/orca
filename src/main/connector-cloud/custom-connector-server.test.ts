@@ -18,6 +18,7 @@ import { RpcDispatcher } from '../runtime/rpc/dispatcher'
 import { BOT_CONNECTOR_SERVER_METHODS } from '../runtime/rpc/methods/bots-connector-server'
 import { createConnectorCloud } from './connector-cloud-install'
 import {
+  checkCustomConnectorServer,
   customConnectorListFacts,
   customConnectorServerState,
   loadCustomConnectorServer,
@@ -238,6 +239,37 @@ describe('turned on', () => {
   })
 })
 
+describe('checking and changing it', () => {
+  it('never sends the saved token to another address', async () => {
+    await saveCustomConnectorServer({ enabled: true, url: OWN, token: OWN_TOKEN })
+    const other = 'https://other.example.test'
+    expect(await checkCustomConnectorServer({ url: other })).toBe('no-token')
+    await expect(saveCustomConnectorServer({ enabled: true, url: other })).rejects.toThrow('token')
+    expect(requests).toEqual([])
+
+    // The stand-in answers {}, as something that isn't a connector would.
+    expect(await checkCustomConnectorServer({ url: `${OWN}/` })).toBe('not-a-connector')
+    await checkCustomConnectorServer({ url: other, token: 'typed-token' })
+    expect(requests).toEqual([
+      { url: `${OWN}/v1/connector/access-requests`, token: `Bearer ${OWN_TOKEN}` },
+      { url: `${other}/v1/connector/access-requests`, token: 'Bearer typed-token' }
+    ])
+  })
+
+  it('needs a restart only while what is saved differs from what runs', async () => {
+    const needed = async () => (await customConnectorServerState()).restartNeeded
+    await restartedConnector()
+    await saveCustomConnectorServer({ enabled: false, url: OWN, token: OWN_TOKEN })
+    expect(await needed()).toBe(false)
+    await saveCustomConnectorServer({ enabled: true, url: OWN })
+    expect(await needed()).toBe(true)
+    await restartedConnector()
+    expect(await needed()).toBe(false)
+    await saveCustomConnectorServer({ enabled: true, url: OWN, token: 'second-token' })
+    expect(await needed()).toBe(true)
+  })
+})
+
 describe('bots.connectorServer', () => {
   it('keeps the token out of answers, logs and the file, and refuses an agent', async () => {
     const logged = captureLogs()
@@ -250,7 +282,7 @@ describe('bots.connectorServer', () => {
     const save = { enabled: true, url: OWN, token: OWN_TOKEN }
 
     expect(await call('bots.connectorServer.save', save, 'local-cli')).toMatchObject({ ok: false })
-    expect(await customConnectorServerState()).toEqual({ enabled: false, url: '', hasToken: false })
+    expect(await customConnectorServerState()).toMatchObject({ enabled: false, hasToken: false })
 
     const answers = [
       await call('bots.connectorServer.save', save, 'desktop'),

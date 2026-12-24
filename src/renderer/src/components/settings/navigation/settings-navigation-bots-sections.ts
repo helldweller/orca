@@ -46,6 +46,13 @@ export function buildBotsPageSettingsSections({
           ),
           keywords: botsSearchKeywords()
         },
+        {
+          title: translate('settings.bots.connectorServer.title', 'Your own connector server'),
+          keywords: [
+            ...botsSearchKeywords(),
+            translate('settings.bots.connectorServer.keywordSelfHosted', 'self-hosted')
+          ]
+        },
         getWorkspaceCleanupSettingsSearchParts().botWorkspaces
       ],
       group: 'setup'

@@ -8,6 +8,7 @@ import { ConnectorBotGoogle } from './connector-bot-google'
 import { getGoogleConnect, onGoogleAccountWritten } from '../google/google-connect-slot'
 import type { ConnectorRuntimeKind } from './connector-machine'
 import { connectorAccount, connectorAccountCloudCall } from './connector-token-mint'
+import { customConnectorServer } from './custom-connector-server'
 import { botAccessHost } from '../bots/bot-access-host'
 import { botAccessSeenFile, createBotAccessRequestWatch } from '../bots/bot-access-request-watch'
 import { notifyBotCouldNotFinish, runtimeBotOwnerNotice } from '../bots/bot-could-not-finish'
@@ -62,7 +63,8 @@ export function installConnectorHost({
   kind,
   isFenced
 }: ConnectorHostOptions): ConnectorHost {
-  const account = () => connectorAccount(userDataPath)
+  const custom = customConnectorServer()
+  const account = custom?.link.account ?? (() => connectorAccount(userDataPath))
   // The connector's own account sends a share's invite email too, so every host kind emails it.
   const authConfig = getOrcaCloudAuthConfig()
   runtime.botCloudAuth = authConfig.configured
@@ -134,7 +136,10 @@ export function installConnectorHost({
   const stops: (() => void)[] = []
   // Only a host with Orca Cloud makes webhooks, as it alone hosts the connector.
   const connector = runtime.getConnectorCloud()
-  const phoneAccess = createPhoneAccountAccess(runtime, kind, authConfig, userDataPath, account)
+  // Phones open by an Orca account; under the custom server's they would all be dropped as another's.
+  const phoneAccess = custom
+    ? null
+    : createPhoneAccountAccess(runtime, kind, authConfig, userDataPath, account)
   runtime.phoneAccess = phoneAccess
   stops.push(() => phoneAccess?.stop())
   if (connector) {

@@ -2,6 +2,8 @@
 import { useAppStore } from '@/store'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useBotHostConnectorStatus } from '@/lib/bot-catalog'
+import { readBotHostCustomConnector } from '@/lib/bot-catalog-snapshot'
+import { useBotHostCustomConnector } from '@/lib/bot-host-custom-connector'
 import { orcaCloudNeedsSignIn } from '../../../../shared/bots/host-orca-sign-in'
 import type { OrcaProfileAuthStatus } from '../../../../shared/orca-profiles/orca-profiles'
 import {
@@ -16,19 +18,22 @@ function signedOut(status: OrcaProfileAuthStatus | null): boolean {
 /** `useOrcaCloudSignedOut` for code outside React. */
 export function readOrcaCloudSignedOut(hostId: ExecutionHostId = LOCAL_EXECUTION_HOST_ID): boolean {
   return (
-    hostId === LOCAL_EXECUTION_HOST_ID && signedOut(useAppStore.getState().orcaProfileAuthStatus)
+    hostId === LOCAL_EXECUTION_HOST_ID &&
+    !readBotHostCustomConnector(hostId) &&
+    signedOut(useAppStore.getState().orcaProfileAuthStatus)
   )
 }
 
 /**
  * Whether Orca Cloud features of `hostId`'s bots wait on this window's sign-in. Only this computer's:
- * Sign in here signs in this desktop, never a paired server.
+ * Sign in here signs in this desktop, never a paired server. The owner's own connector server needs none.
  */
 export function useOrcaCloudSignedOut(hostId: ExecutionHostId = LOCAL_EXECUTION_HOST_ID): boolean {
+  const customConnector = useBotHostCustomConnector(hostId)
   return useAppStoreKey(
     'orcaProfileAuthStatus',
     (orcaProfileAuthStatus) =>
-      hostId === LOCAL_EXECUTION_HOST_ID && signedOut(orcaProfileAuthStatus)
+      hostId === LOCAL_EXECUTION_HOST_ID && !customConnector && signedOut(orcaProfileAuthStatus)
   )
 }
 

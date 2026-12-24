@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { readHostBots, useBotHostConnectorStatus } from '@/lib/bot-catalog'
 import type { BotHostConnectorStatus } from '@/lib/bot-catalog-snapshot'
+import { useBotHostCustomConnector } from '@/lib/bot-host-custom-connector'
 import {
   cancelBotHostSignIn,
   startBotHostSignIn,
@@ -48,6 +49,8 @@ export type BotHostNoticeState =
 export function botHostNoticeState(input: {
   account: OrcaAccountServerStatus | null
   connector: BotHostConnectorStatus | undefined
+  /** The host uses the owner's own connector server: its Orca account doesn't matter. */
+  customConnector: boolean
   /** null until the host's status is verified. */
   hasConnectorSetup: boolean | null
   /** Who each of the bot's links was made under (null: not recorded). */
@@ -62,6 +65,9 @@ export function botHostNoticeState(input: {
   }
   if (!input.hasConnectorSetup) {
     return { kind: 'update-needed' }
+  }
+  if (input.customConnector) {
+    return connector === 'unreachable' ? { kind: 'unreachable' } : null
   }
   if (!account) {
     // Still reading says nothing; a failed read says so only where the link waits on a sign-in.
@@ -215,6 +221,7 @@ export function useServerNoticeState(
   const account = useBotHostOrcaAccount(hostId)
   const settled = useBotHostOrcaAccountSettled(hostId)
   const connector = useBotHostConnectorStatus(hostId)
+  const customConnector = useBotHostCustomConnector(hostId)
   const hasSetup = useBotHostHas(hostId, BOTS_CONNECTORS_RUNTIME_CAPABILITY)
   const hasConnectorSetup = useBotHostVerified(hostId) ? hasSetup : null
   const ownCloud = useAppStoreKey(
@@ -225,6 +232,7 @@ export function useServerNoticeState(
   const state = botHostNoticeState({
     account,
     connector,
+    customConnector,
     hasConnectorSetup,
     linkOwners: bot ? botLinkOwners(bot) : [],
     own,

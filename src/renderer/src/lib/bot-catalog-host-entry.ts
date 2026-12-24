@@ -31,6 +31,8 @@ export type BotHostEntry = {
   connectorNeedsSignIn: boolean
   // The host's link to Orca Cloud as its bots.list says it; undefined from an older host, or without Orca Cloud.
   connectorStatus: BotHostConnectorStatus | undefined
+  // Whether that link is to the owner's own connector server, from this session's last full read.
+  connectorCustomServer?: boolean
   // Each bot's waits from the last full read; an older host sends none.
   waits: BotListWaits
   // The agents showing a paired server's prompt, from the last full read; an older host sends none.
@@ -148,7 +150,8 @@ export function botHostEntryFacts(entry: BotHostEntry): unknown[] {
     entry.pairedServerAskBotIds,
     entry.needsYou,
     entry.connectorNeedsSignIn,
-    entry.connectorStatus
+    entry.connectorStatus,
+    entry.connectorCustomServer
   ]
 }
 

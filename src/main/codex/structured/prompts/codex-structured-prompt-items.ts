@@ -7,6 +7,7 @@ import type {
 import type { AgentJournalItemIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import { boundInlineText } from '../../../native-chat/agent-session-journal/item-lifecycle/journal-payload-bounds'
 import { boundJournalPromptText } from '../../../native-chat/agent-session-journal/item-lifecycle/journal-prompt-body-bounds'
+import { completeApprovalCommand } from '../../../native-chat/agent-session-journal/item-lifecycle/journal-approval-command'
 import {
   CODEX_APPROVAL_DECISIONS,
   type CodexApprovalDecision
@@ -74,6 +75,22 @@ function readString(source: Record<string, unknown>, key: string): string | null
   return typeof value === 'string' && value.length > 0 ? value : null
 }
 
+const COMMAND_APPROVAL_FIELDS = new Set([
+  'itemId',
+  'threadId',
+  'turnId',
+  'approvalId',
+  'availableDecisions',
+  'reason',
+  'command'
+])
+
+function codexExecutionCommand(params: Record<string, unknown>): string | undefined {
+  return Object.keys(params).every((key) => COMMAND_APPROVAL_FIELDS.has(key))
+    ? completeApprovalCommand(params.command)
+    : undefined
+}
+
 function boundNullablePromptText(value: string | null): string | null {
   return value === null ? null : boundJournalPromptText(value)
 }
@@ -125,11 +142,14 @@ export function codexApprovalItem(input: {
       resolution: { ...PENDING }
     }
   }
+  const executionCommand =
+    input.method === CODEX_COMMAND_APPROVAL_METHOD ? codexExecutionCommand(params) : undefined
   return {
     kind: 'approval',
     title:
       input.method === CODEX_COMMAND_APPROVAL_METHOD ? 'Run a command?' : 'Approve this action?',
     detail: boundNullablePromptText(approvalDetail(params) ?? input.detail),
+    ...(executionCommand === undefined ? {} : { executionCommand }),
     options: codexApprovalOptions(input.params),
     resolution: { ...PENDING }
   }

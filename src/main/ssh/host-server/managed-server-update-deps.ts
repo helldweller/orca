@@ -6,20 +6,12 @@ import {
   recordOrcadUpdateFailedThisLaunch
 } from '../../managed-server/lifecycle/orcad-managed-update-failure-memory'
 
-export function managedServerUpdateDeps(userDataPath: string): ManagedServerUpdateDeps {
+export function managedServerUpdateDeps(_userDataPath: string): ManagedServerUpdateDeps {
   const registry = requireManagedOrcadTargetStore()
   const appVersion = getAppEnvironment().getVersion()
   return {
-    // Only managed orcad hosts update; keep the deploy/install stack out of eager main.
-    autoUpdate: async (environmentId, options) => {
-      const { autoUpdateManagedOrcadEnvironment } =
-        await import('../../managed-server/lifecycle/orcad-managed-auto-update')
-      return await autoUpdateManagedOrcadEnvironment(userDataPath, {
-        environmentId,
-        appVersion,
-        ...options
-      })
-    },
+    // Fork: connecting never replaces a server that runs stock Orca; Update in its settings still does.
+    autoUpdate: async () => ({ outcome: 'skipped', reason: 'other-build' }),
     // Re-read the store: caller snapshots may predate an overlapping check's failure.
     recordedUpdateFailure: (target) => {
       const failure = (registry.getTarget(target.id) ?? target).managedServerUpdateFailure

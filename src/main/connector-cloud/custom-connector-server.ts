@@ -8,6 +8,7 @@ import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import { createEncryptedApiKeyFileStore } from '../credentials/encrypted-api-key-file-store'
 import { cancelUnreadResponseBody } from '../lib/unread-response-body'
 import { mainSessionFetch } from '../network/main-session-fetch'
+import { setCloudAuthCustomConnectorEnabled } from '../orca-profiles/cloud-auth/profile-cloud-auth-config'
 import { InvalidArgumentError } from '../runtime/rpc/rpc-argument-errors'
 import type { ConnectorCloudOptions } from './connector-cloud-options'
 import { requestConnector } from './connector-cloud-request'
@@ -18,7 +19,7 @@ const TOKEN_LIFETIME_MS = 60 * 60_000
 const CHECK_TIMEOUT_MS = 10_000
 
 const BAD_ADDRESS =
-  'The custom connector server needs an https:// address with no path. http:// works only for localhost, 127.0.0.1 and [::1].'
+  'Use your own https:// address with no path. http:// works only for localhost, 127.0.0.1 and [::1].'
 const BAD_TOKEN = 'The custom connector server needs a token without spaces or special characters.'
 const REFUSED_TOKEN =
   'The custom connector server doesn’t accept this computer’s token. Save a new token and restart Orca.'
@@ -37,7 +38,16 @@ const store = createEncryptedApiKeyFileStore({
   logScope: 'custom-connector'
 })
 
-const originOf = (url: string): string | null => cleanCloudServiceOrigin(url, true)
+function originOf(url: string): string | null {
+  const origin = cleanCloudServiceOrigin(url, true)
+  if (!origin) {
+    return null
+  }
+  const hostname = new URL(origin).hostname.replace(/\.+$/, '')
+  return ['connector.orca.dev', 'connector.onorca.dev', 'login.onorca.dev'].includes(hostname)
+    ? null
+    : origin
+}
 const usableToken = (token: string): boolean => /^[\x21-\x7e]+$/.test(token)
 
 function problemWith({ enabled, url, token }: Settings): string | null {
@@ -155,11 +165,17 @@ type CustomConnectorServer = {
 
 let started: ReadSettings | null = null
 let loaded: CustomConnectorServer | null = null
+let initialLoad: Promise<void> | null = null
+
+export function ensureCustomConnectorServerLoaded(): Promise<void> {
+  return (initialLoad ??= loadCustomConnectorServer())
+}
 
 /** Never rejects: settings that can't be used stay on and say why. */
 export async function loadCustomConnectorServer(): Promise<void> {
   started = await readSettings()
   const { enabled, url, token, error } = started
+  setCloudAuthCustomConnectorEnabled(enabled)
   loaded = enabled
     ? {
         error,

@@ -1,5 +1,5 @@
 import type * as BotSubsystems from '../../bots/bot-subsystems'
-import { loadCustomConnectorServer } from '../../connector-cloud/custom-connector-server'
+import { ensureCustomConnectorServerLoaded } from '../../connector-cloud/custom-connector-server'
 
 export type BotSubsystemsModule = typeof BotSubsystems
 
@@ -36,7 +36,7 @@ export function loadBotSubsystems(): Promise<BotSubsystemsModule> {
   const pending = (loading ??= Promise.all([
     import('../../bots/bot-subsystems'),
     // Every host installs its connector from here, and the connector takes its server at once.
-    loadCustomConnectorServer()
+    ensureCustomConnectorServerLoaded()
   ]).then(
     ([subsystems]) => {
       loaded = subsystems

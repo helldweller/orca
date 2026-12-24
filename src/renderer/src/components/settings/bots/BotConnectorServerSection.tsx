@@ -38,7 +38,7 @@ function checkNote(t: Translate, result: ConnectorServerCheckResult): Note {
       return {
         text: t(
           'settings.bots.connectorServer.checkResult.badAddress',
-          'Use an https:// address with no path. http:// works only for localhost, 127.0.0.1 and [::1].'
+          'Use your own https:// address with no path. http:// works only for localhost, 127.0.0.1 and [::1].'
         ),
         failed: true
       }
@@ -156,11 +156,11 @@ function ConnectorServerForm({
         {computer.local
           ? t(
               'settings.bots.connectorServer.warning',
-              'While this is on, GitHub, Linear, Discord and webhooks from Orca Cloud don’t reach this computer, and a phone can’t open it with your Orca account.'
+              'While this is on, Orca Cloud sign-in, phone access through your Orca account, and cloud connectors are unavailable on this computer.'
             )
           : t(
               'settings.bots.connectorServer.warningOnHost',
-              'While this is on, GitHub, Linear, Discord and webhooks from Orca Cloud don’t reach {{host}}.',
+              'While this is on, Orca Cloud sign-in, phone access through your Orca account, and cloud connectors are unavailable on {{host}}.',
               { host: computer.name }
             )}
       </p>

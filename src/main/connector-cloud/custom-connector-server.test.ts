@@ -10,6 +10,7 @@ import { z } from 'zod'
 import { setAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import { setSecretStore } from '../../shared/secure-storage/secret-store'
 import { setMainHttpClient } from '../network/http-client'
+import { getOrcaCloudAuthConfig } from '../orca-profiles/cloud-auth/profile-cloud-auth-config'
 import { linkOrcaProfileToCloud } from '../orca-profiles/cloud-auth/profile-cloud-index'
 import { signInCloudSession } from '../orca-profiles/cloud-session/profile-cloud-session-owner'
 import { ensureActiveOrcaProfile } from '../orca-profiles/profile-index-store'
@@ -178,6 +179,7 @@ describe('turned on', () => {
     await cloud?.readShares('/v1/shares/mine', z.unknown())
     await cloud?.invites.callComputers('/v1/computers/this', {}, z.unknown())
     await cloud?.invites.offerComputers('wss://wake.example.test/')
+    expect(getOrcaCloudAuthConfig()).toMatchObject({ configured: false })
     expect(requests).toEqual([
       { url: `${OWN}/v1/connector/poll`, token: `Bearer ${OWN_TOKEN}` },
       { url: `${OWN}/v1/shares/mine`, token: `Bearer ${OWN_TOKEN}` }
@@ -245,6 +247,20 @@ describe('checking and changing it', () => {
     const other = 'https://other.example.test'
     expect(await checkCustomConnectorServer({ url: other })).toBe('no-token')
     await expect(saveCustomConnectorServer({ enabled: true, url: other })).rejects.toThrow('token')
+    expect(requests).toEqual([])
+
+    for (const url of [
+      'https://connector.orca.dev',
+      'https://connector.onorca.dev',
+      'https://login.onorca.dev.:443'
+    ]) {
+      await expect(checkCustomConnectorServer({ url, token: OWN_TOKEN })).resolves.toBe(
+        'bad-address'
+      )
+      await expect(
+        saveCustomConnectorServer({ enabled: true, url, token: OWN_TOKEN })
+      ).rejects.toThrow('Use your own')
+    }
     expect(requests).toEqual([])
 
     // The stand-in answers {}, as something that isn't a connector would.

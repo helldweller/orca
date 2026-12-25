@@ -201,6 +201,26 @@ describe('self-hosted Slack approval commands', () => {
     ).toBe("/bin/bash -lc 'touch a'")
   })
 
+  it('withholds the command when Codex lists its decisions without a plain accept', () => {
+    const [accept, lasting, cancel] = codexFrames.untrusted.availableDecisions
+    const listing = (availableDecisions: unknown) =>
+      codexApproval({ ...codexFrames.untrusted, availableDecisions })
+    for (const without of [[lasting, cancel], [lasting], [], 'accept']) {
+      expect(listing(without)).not.toHaveProperty('command')
+    }
+    for (const withAccept of [[accept], null, undefined]) {
+      expect(listing(withAccept)).toHaveProperty('command')
+    }
+    // Orca's own card keeps its fallback.
+    expect(
+      codexApprovalItem({
+        method: codexMethod,
+        params: { ...codexFrames.untrusted, availableDecisions: [lasting] },
+        detail: null
+      }).options.map(({ id }) => id)
+    ).toEqual(['accept', 'acceptForSession', 'decline', 'cancel'])
+  })
+
   it('leads the summary with why Claude asks, within the wire limit', () => {
     const blocked = {
       ...claudeBody('Create empty probe file', { command: 'cat ../secret' }),
@@ -218,6 +238,21 @@ describe('self-hosted Slack approval commands', () => {
     expect(long).toContain('Path: /srv/secret\n')
     expect(long).toContain('cat ../secret')
     expect(Buffer.byteLength(long)).toBeLessThanOrEqual(1500)
+  })
+
+  it('names the blocked path on its own line when only the cut end of the text did', () => {
+    const body = claudeBody('Create empty probe file', { command: 'cat ../secret' })
+    const at = (text: string) => `${text} /work/archive`
+    for (const cut of [
+      { decisionReason: at('r'.repeat(5000)) },
+      { description: at('d'.repeat(5000)) }
+    ]) {
+      const { summary } = approval({ ...body, ...cut, blockedPath: '/work/archive' })
+      expect(summary).toContain('Path: /work/archive\n')
+      expect(Buffer.byteLength(summary!)).toBeLessThanOrEqual(1500)
+    }
+    const whole = { decisionReason: at('Outside the workspace:'), blockedPath: '/work/archive' }
+    expect(approval({ ...body, ...whole }).summary).not.toContain('Path:')
   })
 
   it('sends identical approval data in the live event and the snapshot, leaving ordinary cloud and local prompts unchanged', () => {

@@ -110,7 +110,10 @@ function codexExecution(
       (PLAIN_COMMAND_APPROVAL_VALUES.has(key) &&
         (value === null || value === PLAIN_COMMAND_APPROVAL_VALUES.get(key)))
   )
-  const executionCommand = plain ? completeApprovalCommand(params.command) : undefined
+  // Options fall back to a plain accept even where an explicit list has none; a button must not.
+  const offered = params.availableDecisions ?? ['accept']
+  const acceptable = Array.isArray(offered) && offered.includes('accept')
+  const executionCommand = plain && acceptable ? completeApprovalCommand(params.command) : undefined
   if (executionCommand === undefined) {
     return {}
   }

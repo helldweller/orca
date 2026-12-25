@@ -160,22 +160,16 @@ export function formatExplainedApprovalSummary(
 ): string | undefined {
   const limit = CONNECTOR_PROMPT_LIMITS.maxTextBytes
   const reason = (body.requestReason ?? body.decisionReason)?.trim()
-  const path = approvalBlockedPathToShow({
-    ...body,
-    decisionReason: reason,
-    detail: body.detail ?? undefined
-  })
-  const why = [
-    // Codex's reason stands in for the detail of a request without a command.
-    reason && reason !== body.detail?.trim() ? `Why: ${clipUtf8(reason, limit / 3)}` : '',
-    path ? `Path: ${clipUtf8(path, limit / 6)}` : ''
-  ]
-    .filter(Boolean)
-    .join('\n')
-  if (!why) {
-    return formatConnectorApprovalSummary(body, tool, { markdown: true })
+  // Codex's reason stands in for the detail of a request without a command.
+  const why = reason && reason !== body.detail?.trim() ? `Why: ${clipUtf8(reason, limit / 3)}` : ''
+  const ledBy = (lines: string[]): string | undefined => {
+    const lead = lines.filter(Boolean).join('\n')
+    const left = lead ? limit - Buffer.byteLength(lead, 'utf-8') - 2 : limit
+    const summary = formatConnectorApprovalSummary(body, tool, { markdown: true }, left)
+    return [lead, summary].filter(Boolean).join('\n\n') || undefined
   }
-  const left = limit - Buffer.byteLength(why, 'utf-8') - 2
-  const summary = formatConnectorApprovalSummary(body, tool, { markdown: true }, left)
-  return summary ? `${why}\n\n${summary}` : why
+  const text = ledBy([why])
+  // Looked for in the text as cut: a path only the cut part names would be lost.
+  const path = approvalBlockedPathToShow({ blockedPath: body.blockedPath, description: text })
+  return path ? ledBy([why, `Path: ${clipUtf8(path, limit / 3)}`]) : text
 }

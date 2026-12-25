@@ -93,8 +93,18 @@ function questionText(item: AgentJournalRenderItem): string | undefined {
 // Options travel by position: a journal option id can be longer than the wire's ids allow.
 const optionWireId = (index: number): string => String(index + 1)
 
-const customSlack = (link: ExternalConversationLink): boolean =>
+export const customSlackApprovals = (link: ExternalConversationLink): boolean =>
   link.source === 'slack' && customConnectorServer() !== null
+
+export function approvalTermsChanged(shown: PendingPrompt, latest: PendingPrompt | null): boolean {
+  return (
+    shown.kind === 'approval' &&
+    latest?.kind === 'approval' &&
+    latest.promptId === shown.promptId &&
+    (latest.command !== shown.command ||
+      JSON.stringify(latest.options) !== JSON.stringify(shown.options))
+  )
+}
 
 // Tie an offered choice to the approval revision, including when a later revision no longer has a command.
 const approvalOptionId = (id: string, revision: number): string => `${revision}:${id}`
@@ -137,7 +147,7 @@ export function pendingChatPrompt(
   const summary = formatConnectorApprovalSummary(body, tool, {
     markdown: link.source !== 'telegram' && link.source !== 'imessage'
   })
-  const custom = customSlack(link)
+  const custom = customSlackApprovals(link)
   return {
     kind: 'approval',
     promptId,
@@ -214,7 +224,7 @@ export async function answerChatPrompt(
   if (answer.text === undefined && item.body.kind !== 'approval' && !buttonQuestion(item)) {
     return refused('prompt_unsupported')
   }
-  const answering = answerFields(item, answer, customSlack(link))
+  const answering = answerFields(item, answer, customSlackApprovals(link))
   if (!answering) {
     return refused('option_not_offered')
   }

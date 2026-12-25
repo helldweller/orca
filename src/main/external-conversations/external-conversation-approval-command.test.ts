@@ -12,7 +12,8 @@ import { claudeApprovalItem } from '../claude/structured/journal/claude-structur
 import { codexApprovalItem } from '../codex/structured/prompts/codex-structured-prompt-items'
 import { toConnectorEvent } from '../connector-cloud/connector-event-wire'
 import { connectorSnapshot } from '../connector-cloud/connector-snapshot'
-import type { ConversationChat } from './external-conversation-chat'
+import { AnsweredPrompts } from './external-conversation-answered-prompts'
+import { chatPaneKey, type ChatNews, type ConversationChat } from './external-conversation-chat'
 import { answerChatPrompt, pendingChatPrompt } from './external-conversation-chat-prompts'
 
 const custom = vi.hoisted(() => ({ enabled: true }))
@@ -223,6 +224,43 @@ describe('self-hosted Slack approval commands', () => {
     } finally {
       custom.enabled = true
     }
+  })
+
+  it('republishes a shown approval when its command is withdrawn at the same item id', () => {
+    const paneKey = chatPaneKey(link.sessionId!)
+    const shown = approval(claudeBody())
+    let pending = shown
+    const news: ChatNews[] = []
+    const prompts = new AnsweredPrompts({
+      store: {
+        getRepos: () => [],
+        getWorktreeMeta: () => undefined,
+        setWorktreeMeta: () => {},
+        getAllWorktreeMeta: () => ({}),
+        getFolderWorkspaces: () => [
+          { id: 'folder-1', externalConversations: [{ ...link, paneKey }] }
+        ]
+      },
+      readHookRow: () => null,
+      pendingPrompt: () => pending,
+      pendingPrompts: () => [{ itemId: shown.promptId, observedAt: 1 }],
+      openAsyncQuestionId: () => null,
+      resolvedPrompt: () => null,
+      now: () => 1,
+      emit: () => {},
+      news: (entry) => news.push(entry)
+    })
+    prompts.saw({ kind: 'prompt', ...pane, paneKey, prompt: shown })
+    prompts.refreshApproval(link.sessionId!)
+    expect(news).toEqual([])
+
+    pending = approval(claudeBody(undefined, { dangerouslyDisableSandbox: true }))
+    expect(pending).not.toHaveProperty('command')
+    prompts.refreshApproval(link.sessionId!)
+    expect(news).toEqual([{ kind: 'prompt', sessionId: link.sessionId, promptId: shown.promptId }])
+    prompts.saw({ kind: 'prompt', ...pane, paneKey, prompt: pending })
+    prompts.refreshApproval(link.sessionId!)
+    expect(news).toHaveLength(1)
   })
 
   it('rejects a choice sent for the previous revision even if the prompt and provider option ids were reused', async () => {

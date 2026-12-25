@@ -130,21 +130,25 @@ export function watchChatNews(
   listener: (news: ChatNews) => void,
   onPlan?: (sessionId: string, revision: string) => void,
   // A turn's words go out with that turn, even when its workers hold its end.
-  includeHeld = true
+  includeHeld = true,
+  onObserved?: (sessionId: string) => void
 ): () => void {
   const subscribe = (chat: ConversationChat | null): (() => void) =>
     chat?.subscribeTurnCompletions({
       id: 'external-conversations',
       includePrompts: true,
       // Two writes can have the same preview and therefore no pane change.
-      onObserved: onPlan
-        ? (sessionId, running) => {
-            const revision = running && chat.publishedWork(sessionId)?.planWrite?.revision
-            if (revision) {
-              onPlan(sessionId, revision)
+      onObserved:
+        onPlan || onObserved
+          ? (sessionId, running) => {
+              onObserved?.(sessionId)
+              const revision =
+                onPlan && running && chat.publishedWork(sessionId)?.planWrite?.revision
+              if (revision) {
+                onPlan?.(sessionId, revision)
+              }
             }
-          }
-        : undefined,
+          : undefined,
       includeHeld,
       onClosed: (sessionId) => listener({ kind: 'closed', sessionId }),
       emit: (event) => {

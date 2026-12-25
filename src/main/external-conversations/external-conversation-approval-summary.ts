@@ -1,5 +1,6 @@
 // Formats and bounds tool approval summaries for connector prompts (markdown fences vs plain text).
 import type { AgentJournalRenderItem } from '../../shared/agent-session/journal/agent-session-journal-types'
+import { approvalBlockedPathToShow } from '../../shared/agent-session/requests/prompts/agent-session-approval-blocked-path'
 import { readShellApprovalDetail } from '../../shared/agent-session/requests/prompts/agent-session-approval-shell-detail'
 import { CONNECTOR_PROMPT_LIMITS } from '../../shared/connectors/connector-cloud-contract'
 import { isCommandToolName } from '../../shared/native-chat/tools/native-chat-tool-activity'
@@ -92,7 +93,8 @@ function formatCodeBlock(text: string, maxBytes: number): string {
 export function formatConnectorApprovalSummary(
   body: ApprovalBody,
   tool: string,
-  options: { markdown: boolean }
+  options: { markdown: boolean },
+  limit: number = CONNECTOR_PROMPT_LIMITS.maxTextBytes
 ): string | undefined {
   const description = body.description?.trim() || undefined
   const rawDetail = body.detail?.trim() || undefined
@@ -100,7 +102,6 @@ export function formatConnectorApprovalSummary(
     ? readShellApprovalDetail(rawDetail, body.toolName ?? tool, description)
     : null
   const isCommand = shell !== null || isCommandToolName(body.toolName ?? tool)
-  const limit = CONNECTOR_PROMPT_LIMITS.maxTextBytes
   const formatDetail = (text: string, budget: number): string =>
     options.markdown && isCommand ? formatCodeBlock(text, budget) : clipUtf8(text, budget)
 
@@ -150,4 +151,31 @@ export function formatConnectorApprovalSummary(
     return formatDetail(detail, limit)
   }
   return description ? clipUtf8(description, limit) : undefined
+}
+
+/** The markdown summary led by why the agent asks, which the hosted connector's leaves out. */
+export function formatExplainedApprovalSummary(
+  body: ApprovalBody,
+  tool: string
+): string | undefined {
+  const limit = CONNECTOR_PROMPT_LIMITS.maxTextBytes
+  const reason = (body.requestReason ?? body.decisionReason)?.trim()
+  const path = approvalBlockedPathToShow({
+    ...body,
+    decisionReason: reason,
+    detail: body.detail ?? undefined
+  })
+  const why = [
+    // Codex's reason stands in for the detail of a request without a command.
+    reason && reason !== body.detail?.trim() ? `Why: ${clipUtf8(reason, limit / 3)}` : '',
+    path ? `Path: ${clipUtf8(path, limit / 6)}` : ''
+  ]
+    .filter(Boolean)
+    .join('\n')
+  if (!why) {
+    return formatConnectorApprovalSummary(body, tool, { markdown: true })
+  }
+  const left = limit - Buffer.byteLength(why, 'utf-8') - 2
+  const summary = formatConnectorApprovalSummary(body, tool, { markdown: true }, left)
+  return summary ? `${why}\n\n${summary}` : why
 }

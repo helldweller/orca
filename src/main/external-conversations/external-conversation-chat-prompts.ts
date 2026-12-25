@@ -11,7 +11,10 @@ import {
 } from '../../shared/connectors/connector-cloud-contract'
 import { readAgentJournalTurn } from '../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import { agentSessionPromptQuestions } from '../../shared/agent-session/requests/prompts/agent-session-question-answer'
-import { formatConnectorApprovalSummary } from './external-conversation-approval-summary'
+import {
+  formatConnectorApprovalSummary,
+  formatExplainedApprovalSummary
+} from './external-conversation-approval-summary'
 import {
   answerAsyncQuestion,
   isAsyncQuestionPrompt,
@@ -102,6 +105,7 @@ export function approvalTermsChanged(shown: PendingPrompt, latest: PendingPrompt
     latest?.kind === 'approval' &&
     latest.promptId === shown.promptId &&
     (latest.command !== shown.command ||
+      latest.cwd !== shown.cwd ||
       JSON.stringify(latest.options) !== JSON.stringify(shown.options))
   )
 }
@@ -144,17 +148,22 @@ export function pendingChatPrompt(
         : {})
     }
   }
-  const summary = formatConnectorApprovalSummary(body, tool, {
-    markdown: link.source !== 'telegram' && link.source !== 'imessage'
-  })
   const custom = customSlackApprovals(link)
+  const summary = custom
+    ? formatExplainedApprovalSummary(body, tool)
+    : formatConnectorApprovalSummary(body, tool, {
+        markdown: link.source !== 'telegram' && link.source !== 'imessage'
+      })
   return {
     kind: 'approval',
     promptId,
     tool,
     ...(summary ? { summary } : {}),
     ...(custom && !body.personOnly && body.executionCommand
-      ? { command: body.executionCommand }
+      ? {
+          command: body.executionCommand,
+          ...(body.executionCwd ? { cwd: body.executionCwd } : {})
+        }
       : {}),
     options: body.options.map(({ id, label, description, intent }) => ({
       id: custom ? approvalOptionId(id, item.revision) : id,

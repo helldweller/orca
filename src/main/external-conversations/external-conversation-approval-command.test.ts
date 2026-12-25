@@ -1,12 +1,10 @@
-import { spawn } from 'node:child_process'
 import { readFileSync } from 'node:fs'
-import { createInterface } from 'node:readline'
-import { fileURLToPath } from 'node:url'
 import { describe, expect, it, vi } from 'vitest'
 import type { AgentJournalApprovalItem } from '../../shared/agent-session/journal/agent-session-journal-types'
 import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
 import { acpPermissionPresentation } from '../acp/requests/acp-timeline-requests'
 import { AcpTimelineTranslator } from '../acp/timeline/acp-timeline-translator'
+import codexApprovals from '../codex/__fixtures__/codex-command-approval-frames.json'
 import claudeFrames from '../claude/__fixtures__/claude-subagent-permission-frames.json'
 import { claudeApprovalItem } from '../claude/structured/journal/claude-structured-prompt-items'
 import { codexApprovalItem } from '../codex/structured/prompts/codex-structured-prompt-items'
@@ -100,27 +98,11 @@ function openCodePermission(file: string, withAnnouncement = false) {
   return body
 }
 
-async function codexPermission(): Promise<{ method: string; params: Record<string, unknown> }> {
-  const fixture = fileURLToPath(
-    new URL('../codex/__fixtures__/codex-app-server-scripted-cli.mjs', import.meta.url)
-  )
-  const child = spawn(process.execPath, [fixture, 'app-server'], {
-    stdio: ['pipe', 'pipe', 'pipe']
-  })
-  const lines = createInterface({ input: child.stdout })
-  try {
-    child.stdin.write(`${JSON.stringify({ id: 1, method: 'turn/start', params: { input: [] } })}\n`)
-    for await (const line of lines) {
-      const frame = JSON.parse(line)
-      if (frame.method === 'item/commandExecution/requestApproval') {
-        return frame
-      }
-    }
-    throw new Error('scripted Codex did not emit an approval')
-  } finally {
-    lines.close()
-    child.kill()
-  }
+// Real frames: Codex app-server 0.180.0 with Orca's initialize, a scripted model and no network.
+const { method: codexMethod, frames: codexFrames } = codexApprovals
+
+function codexApproval(params: Record<string, unknown>, method = codexMethod) {
+  return approval(codexApprovalItem({ method, params, detail: null }))
 }
 
 describe('self-hosted Slack approval commands', () => {
@@ -161,34 +143,75 @@ describe('self-hosted Slack approval commands', () => {
     expect(approval(openCodePermission('opencode-v1-deny'))).not.toHaveProperty('command')
   })
 
-  it('keeps the explicit shell string from the Codex app-server fixture and omits display fallbacks', async () => {
-    const frame = await codexPermission()
-    const prompt = approval(codexApprovalItem({ ...frame, detail: null }))
-    expect(prompt.command).toBe('pwd')
-    expect(prompt.options[2]).toEqual({ id: '3:cancel', label: 'Stop' })
+  it('sends the command and folder of a real Codex request', () => {
+    const plain = codexApproval(codexFrames.untrusted)
+    expect(plain).toMatchObject({ command: "/bin/bash -lc 'touch a'", cwd: '/tmp/work' })
+    expect(plain.options).toEqual([
+      { id: '3:accept', label: 'Allow', intent: 'allow_once' },
+      { id: '3:cancel', label: 'Stop' }
+    ])
+    const elsewhere = codexApproval(codexFrames.escalatedInFolder)
+    expect(elsewhere).toMatchObject({ command: "/bin/bash -lc 'rm -rf build'", cwd: '/tmp' })
+    expect(elsewhere.summary).toBe("Why: Clean the build.\n\n/bin/bash -lc 'rm -rf build'")
+    const { cwd: _cwd, ...folderless } = codexFrames.untrusted
+    expect(codexApproval(folderless)).toMatchObject({ command: "/bin/bash -lc 'touch a'" })
+    expect(codexApproval(folderless)).not.toHaveProperty('cwd')
+  })
+
+  it('withholds the command and folder of a Codex request for more than running it here', () => {
+    const { additionalPermissions, sandboxRetry, untrusted } = codexFrames
+    const withheld = (params: Record<string, unknown>, method?: string) => {
+      const prompt = codexApproval(params, method)
+      expect(prompt).not.toHaveProperty('command')
+      expect(prompt).not.toHaveProperty('cwd')
+      return prompt
+    }
+    withheld(additionalPermissions)
+    expect(withheld(sandboxRetry).summary).toContain('Why: command failed; retry without sandbox?')
+    for (const more of [
+      { kind: 'writeStdin' },
+      { kind: 'humanCommand' },
+      { environmentId: 'remote-1' },
+      { networkApprovalContext: { host: 'example.test', protocol: 'https' } },
+      { proposedNetworkPolicyAmendments: [{ host: 'example.test', action: 'allow' }] },
+      { aFieldFromALaterCodex: null },
+      { command: ['sh', '-c', 'pwd'] },
+      { cwd: `/${'d'.repeat(200_000)}` },
+      { cwd: 7 }
+    ]) {
+      withheld({ ...untrusted, ...more })
+    }
+    withheld(untrusted, 'item/fileChange/requestApproval')
+    // The schema lets every optional field be null.
     expect(
-      approval(
-        codexApprovalItem({
-          ...frame,
-          params: { ...frame.params, cwd: '/elsewhere' },
-          detail: null
-        })
-      )
-    ).not.toHaveProperty('command')
-    expect(
-      approval(
-        codexApprovalItem({
-          ...frame,
-          params: { ...frame.params, command: ['sh', '-c', 'pwd'] },
-          detail: null
-        })
-      )
-    ).not.toHaveProperty('command')
-    expect(
-      approval(
-        codexApprovalItem({ ...frame, method: 'item/fileChange/requestApproval', detail: 'pwd' })
-      )
-    ).not.toHaveProperty('command')
+      codexApproval({
+        ...untrusted,
+        approvalId: null,
+        environmentId: null,
+        additionalPermissions: null,
+        networkApprovalContext: null,
+        proposedNetworkPolicyAmendments: null
+      }).command
+    ).toBe("/bin/bash -lc 'touch a'")
+  })
+
+  it('leads the summary with why Claude asks, within the wire limit', () => {
+    const blocked = {
+      ...claudeBody('Create empty probe file', { command: 'cat ../secret' }),
+      decisionReason: 'Path is outside the working directory',
+      blockedPath: '/srv/secret'
+    }
+    expect(approval(blocked).summary).toBe(
+      'Why: Path is outside the working directory\nPath: /srv/secret\n\nCreate empty probe file\n\n```\ncat ../secret\n```'
+    )
+    const long = approval({
+      ...blocked,
+      decisionReason: 'r'.repeat(5000),
+      description: 'd'.repeat(5000)
+    }).summary!
+    expect(long).toContain('Path: /srv/secret\n')
+    expect(long).toContain('cat ../secret')
+    expect(Buffer.byteLength(long)).toBeLessThanOrEqual(1500)
   })
 
   it('sends identical approval data in the live event and the snapshot, leaving ordinary cloud and local prompts unchanged', () => {
@@ -218,8 +241,14 @@ describe('self-hosted Slack approval commands', () => {
     expect(local?.kind === 'approval' && local.options[0]).not.toHaveProperty('intent')
     custom.enabled = false
     try {
-      const cloud = approval(claudeBody())
+      const cloud = approval({ ...claudeBody(), decisionReason: 'Why', blockedPath: '/etc' })
       expect(cloud).not.toHaveProperty('command')
+      expect(cloud.summary).toBe(
+        '```\ntouch c9-probe-fg.txt\n{"description":"Create empty probe file"}\n```'
+      )
+      const codex = codexApproval(codexFrames.escalatedInFolder)
+      expect(codex.summary).toBe("/bin/bash -lc 'rm -rf build'")
+      expect(codex).not.toHaveProperty('cwd')
       expect(cloud.options[0]).toEqual({ id: 'allow', label: 'Allow' })
     } finally {
       custom.enabled = true

@@ -10,6 +10,8 @@ export type PendingPrompt =
       tool: string
       summary?: string
       command?: string
+      /** Where `command` runs; only beside it. */
+      cwd?: string
       options: (PendingPromptOption & { intent?: AgentJournalPromptIntent })[]
     }
   | {

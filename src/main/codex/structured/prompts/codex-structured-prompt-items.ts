@@ -75,20 +75,50 @@ function readString(source: Record<string, unknown>, key: string): string | null
   return typeof value === 'string' && value.length > 0 ? value : null
 }
 
+// CommandExecutionRequestApprovalParams as Codex 0.180.0 generates it, experimental fields included.
+// These don't change what a one-time accept runs: ids, display, and offers of lasting rules.
 const COMMAND_APPROVAL_FIELDS = new Set([
   'itemId',
   'threadId',
   'turnId',
-  'approvalId',
-  'availableDecisions',
+  'startedAtMs',
   'reason',
-  'command'
+  'command',
+  'cwd',
+  'commandActions',
+  'availableDecisions',
+  'proposedExecpolicyAmendment'
+])
+// These ask for more than running the command here, unless null or the value given. A set approvalId is
+// a retry without the sandbox, or a callback from inside a running command.
+const PLAIN_COMMAND_APPROVAL_VALUES = new Map<string, string | null>([
+  ['kind', 'command'],
+  ['environmentId', 'local'],
+  ['approvalId', null],
+  ['additionalPermissions', null],
+  ['networkApprovalContext', null],
+  ['proposedNetworkPolicyAmendments', null]
 ])
 
-function codexExecutionCommand(params: Record<string, unknown>): string | undefined {
-  return Object.keys(params).every((key) => COMMAND_APPROVAL_FIELDS.has(key))
-    ? completeApprovalCommand(params.command)
-    : undefined
+/** The command and its folder, both whole, when accepting once runs that and nothing more. */
+function codexExecution(
+  params: Record<string, unknown>
+): Pick<AgentJournalApprovalItem, 'executionCommand' | 'executionCwd'> {
+  const plain = Object.entries(params).every(
+    ([key, value]) =>
+      COMMAND_APPROVAL_FIELDS.has(key) ||
+      (PLAIN_COMMAND_APPROVAL_VALUES.has(key) &&
+        (value === null || value === PLAIN_COMMAND_APPROVAL_VALUES.get(key)))
+  )
+  const executionCommand = plain ? completeApprovalCommand(params.command) : undefined
+  if (executionCommand === undefined) {
+    return {}
+  }
+  if (params.cwd === undefined || params.cwd === null) {
+    return { executionCommand }
+  }
+  const executionCwd = completeApprovalCommand(params.cwd)
+  return executionCwd === undefined ? {} : { executionCommand, executionCwd }
 }
 
 function boundNullablePromptText(value: string | null): string | null {
@@ -142,14 +172,14 @@ export function codexApprovalItem(input: {
       resolution: { ...PENDING }
     }
   }
-  const executionCommand =
-    input.method === CODEX_COMMAND_APPROVAL_METHOD ? codexExecutionCommand(params) : undefined
+  const reason = readString(params, 'reason')
   return {
     kind: 'approval',
     title:
       input.method === CODEX_COMMAND_APPROVAL_METHOD ? 'Run a command?' : 'Approve this action?',
     detail: boundNullablePromptText(approvalDetail(params) ?? input.detail),
-    ...(executionCommand === undefined ? {} : { executionCommand }),
+    ...(input.method === CODEX_COMMAND_APPROVAL_METHOD ? codexExecution(params) : {}),
+    ...(reason ? { requestReason: boundJournalPromptText(reason) } : {}),
     options: codexApprovalOptions(input.params),
     resolution: { ...PENDING }
   }

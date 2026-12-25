@@ -241,6 +241,10 @@ export type AgentJournalApprovalItem = {
   declineFeedback?: true
   /** Complete command from the provider's approval request, independent of display detail. */
   executionCommand?: string
+  /** The complete folder that command runs in, when the request names one. */
+  executionCwd?: string
+  /** The provider's reason where Orca's own card shows none; a custom connector server's does. */
+  requestReason?: string
   detail: string | null
   options: AgentJournalPromptOption[]
   resolution: AgentJournalResolution

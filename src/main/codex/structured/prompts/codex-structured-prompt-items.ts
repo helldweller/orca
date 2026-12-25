@@ -103,7 +103,7 @@ const PLAIN_COMMAND_APPROVAL_VALUES = new Map<string, string | null>([
 /** The command and its folder, both whole, when accepting once runs that and nothing more. */
 function codexExecution(
   params: Record<string, unknown>
-): Pick<AgentJournalApprovalItem, 'executionCommand' | 'executionCwd'> {
+): Pick<AgentJournalApprovalItem, 'executionCommand' | 'executionCwd' | 'mayLeaveSandbox'> {
   const plain = Object.entries(params).every(
     ([key, value]) =>
       COMMAND_APPROVAL_FIELDS.has(key) ||
@@ -114,11 +114,13 @@ function codexExecution(
   if (executionCommand === undefined) {
     return {}
   }
+  // Codex asks mostly to leave its sandbox, and the request never says so.
+  const execution = { executionCommand, mayLeaveSandbox: true as const }
   if (params.cwd === undefined || params.cwd === null) {
-    return { executionCommand }
+    return execution
   }
   const executionCwd = completeApprovalCommand(params.cwd)
-  return executionCwd === undefined ? {} : { executionCommand, executionCwd }
+  return executionCwd === undefined ? {} : { ...execution, executionCwd }
 }
 
 function boundNullablePromptText(value: string | null): string | null {

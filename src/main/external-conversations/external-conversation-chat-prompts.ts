@@ -154,12 +154,14 @@ export function pendingChatPrompt(
     : formatConnectorApprovalSummary(body, tool, {
         markdown: link.source !== 'telegram' && link.source !== 'imessage'
       })
+  const sendsCommand = custom && !body.personOnly && Boolean(body.executionCommand)
   return {
     kind: 'approval',
     promptId,
-    tool,
+    // Beside the title: a connector server shows the summary as the agent's own words.
+    tool: sendsCommand && body.mayLeaveSandbox ? `${tool} May run outside the sandbox.` : tool,
     ...(summary ? { summary } : {}),
-    ...(custom && !body.personOnly && body.executionCommand
+    ...(sendsCommand
       ? {
           command: body.executionCommand,
           ...(body.executionCwd ? { cwd: body.executionCwd } : {})

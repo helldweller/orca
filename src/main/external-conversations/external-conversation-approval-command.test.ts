@@ -110,6 +110,7 @@ describe('self-hosted Slack approval commands', () => {
     const inline = approval(claudeBody('Create empty probe file. Run touch c9-probe-fg.txt.'))
     expect(inline.summary).toBe('Create empty probe file. Run touch c9-probe-fg.txt.')
     expect(inline.command).toBe('touch c9-probe-fg.txt')
+    expect(inline.tool).toBe('Bash')
     const fenced = approval(claudeBody('Example only:\n\n```\necho different\n```'))
     expect(fenced.summary).toContain('echo different')
     expect(fenced.command).toBe('touch c9-probe-fg.txt')
@@ -145,7 +146,11 @@ describe('self-hosted Slack approval commands', () => {
 
   it('sends the command and folder of a real Codex request', () => {
     const plain = codexApproval(codexFrames.untrusted)
-    expect(plain).toMatchObject({ command: "/bin/bash -lc 'touch a'", cwd: '/tmp/work' })
+    expect(plain).toMatchObject({
+      tool: 'Run a command? May run outside the sandbox.',
+      command: "/bin/bash -lc 'touch a'",
+      cwd: '/tmp/work'
+    })
     expect(plain.options).toEqual([
       { id: '3:accept', label: 'Allow', intent: 'allow_once' },
       { id: '3:cancel', label: 'Stop' }
@@ -164,6 +169,7 @@ describe('self-hosted Slack approval commands', () => {
       const prompt = codexApproval(params, method)
       expect(prompt).not.toHaveProperty('command')
       expect(prompt).not.toHaveProperty('cwd')
+      expect(prompt.tool).not.toContain('sandbox')
       return prompt
     }
     withheld(additionalPermissions)
@@ -248,6 +254,7 @@ describe('self-hosted Slack approval commands', () => {
       )
       const codex = codexApproval(codexFrames.escalatedInFolder)
       expect(codex.summary).toBe("/bin/bash -lc 'rm -rf build'")
+      expect(codex.tool).toBe('Run a command?')
       expect(codex).not.toHaveProperty('cwd')
       expect(cloud.options[0]).toEqual({ id: 'allow', label: 'Allow' })
     } finally {

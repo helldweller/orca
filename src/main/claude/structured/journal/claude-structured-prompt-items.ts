@@ -12,6 +12,7 @@ import {
 import { isPlanApprovalSubject } from '../../../../shared/agent-session/requests/prompts/agent-session-approval-subject'
 import { askOptionPreview } from '../../../../shared/native-chat/input/questions/native-chat-ask-option-preview'
 import { boundJournalPromptBody } from '../../../native-chat/agent-session-journal/item-lifecycle/journal-prompt-body-bounds'
+import { shellApprovalCommand } from '../../../native-chat/agent-session-journal/item-lifecycle/journal-approval-command'
 import { claudeRecord, claudeText } from './claude-structured-item-translation'
 import { encodeClaudeQuestionOptionId } from './claude-structured-prompt-replies'
 import type { ClaudePendingPrompt } from '../permissions/claude-prompt-registry'
@@ -49,6 +50,10 @@ export function claudePromptIdentity(input: {
 export function claudeApprovalItem(prompt: ClaudePendingPrompt): AgentJournalApprovalItem {
   const planSubject = isPlanApprovalSubject(prompt.subject) ? prompt.subject : null
   const detail = truncateToolDetail(planSubject?.text ?? formatToolInput(prompt.input))
+  const executionCommand =
+    prompt.toolName === 'Bash' && !prompt.subject && !prompt.personOnly
+      ? shellApprovalCommand(prompt.input)
+      : undefined
   return boundJournalPromptBody({
     kind: 'approval',
     title: prompt.title ?? (planSubject ? 'Review proposed plan' : `Allow ${prompt.toolName}?`),
@@ -62,6 +67,7 @@ export function claudeApprovalItem(prompt: ClaudePendingPrompt): AgentJournalApp
     ...(prompt.personOnly ? { personOnly: true } : {}),
     // Claude's deny carries a message, so the person's words reach the asking agent as its reason.
     declineFeedback: true,
+    ...(executionCommand === undefined ? {} : { executionCommand }),
     detail: detail || null,
     options: (planSubject ? PLAN_APPROVAL_OPTIONS : APPROVAL_OPTIONS).map((option) => ({
       ...option

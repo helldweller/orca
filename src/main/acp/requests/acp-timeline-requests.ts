@@ -5,6 +5,7 @@ import {
   truncateToolDetail
 } from '../../../shared/native-chat/tools/native-chat-tool-summary'
 import type { ProviderTimelineEvent } from '../../native-chat/agent-session-timeline/provider-timeline-event'
+import { shellApprovalCommand } from '../../native-chat/agent-session-journal/item-lifecycle/journal-approval-command'
 import {
   pendingAcpResolution,
   type AcpDialect,
@@ -22,6 +23,16 @@ import {
   type AgentJournalToolCallItem
 } from '../../../shared/agent-session/journal/agent-session-journal-types'
 
+const COMMAND_PERMISSION_FIELDS = new Set([
+  'toolCallId',
+  'kind',
+  'status',
+  'title',
+  'name',
+  'locations',
+  'rawInput'
+])
+
 /** `call` reads the running call the request names; it and `dialect` fill in a request with no title. */
 export function acpPermissionPresentation(
   params: unknown,
@@ -29,15 +40,30 @@ export function acpPermissionPresentation(
   call?: () => AgentJournalToolCallItem | undefined,
   dialect?: AcpDialect
 ): AcpRequestPresentation {
-  // Runtime parsing already reported dropped fields.
-  const request = readAcpPermissionRequest(params, () => {})
+  let unreadable = false
+  const request = readAcpPermissionRequest(params, () => {
+    unreadable = true
+  })
   if (!request) {
     throw new AcpRpcError(-32602, 'Invalid ACP permission request')
   }
   const { toolCall, options } = request
   const plan = dialect?.planApproval?.(toolCall)
   const untitled = !plan && !toolCall.title
-  const announced = untitled ? call?.() : undefined
+  const candidate =
+    !plan &&
+    !unreadable &&
+    toolCall.kind === 'execute' &&
+    (toolCall.status == null || toolCall.status === 'pending') &&
+    !toolCall.locations?.length &&
+    Object.keys(toolCall).every((key) => COMMAND_PERMISSION_FIELDS.has(key))
+      ? shellApprovalCommand(toolCall.rawInput)
+      : undefined
+  const announced = untitled || candidate !== undefined ? call?.() : undefined
+  const executionCommand =
+    announced?.input == null || shellApprovalCommand(announced.input) === candidate
+      ? candidate
+      : undefined
   const toolName = untitled
     ? (dialect?.toolName?.(toolCall) ?? toolCall.name ?? announced?.name)
     : undefined
@@ -50,6 +76,7 @@ export function acpPermissionPresentation(
       ...(toolName ? { toolName } : {}),
       ...(description ? { description } : {}),
       ...(plan ? { subject: plan } : {}),
+      ...(executionCommand === undefined ? {} : { executionCommand }),
       detail: toolInputDetail(input),
       options: options.map((option) => ({
         id: option.optionId,

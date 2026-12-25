@@ -92,17 +92,13 @@ describe('updater load at launch', () => {
     expect(counts.fileCalls).toBe(0)
   })
 
-  it('loads nothing for an unknown install and loads the updater once for a server package', async () => {
-    const unknown = installedPackage('runtime other')
+  it('loads nothing even for an eligible standalone server package', async () => {
     const node = installedPackage('node 24.1.0')
     counts.updaterLoads = 0
+    counts.fileCalls = 0
 
-    await expect(configureOrcadRemoteUpdaterForLaunch(SUPERVISED_LINUX, unknown)).resolves.toBe(
-      false
-    )
+    await expect(configureOrcadRemoteUpdaterForLaunch(SUPERVISED_LINUX, node)).resolves.toBe(false)
     expect(counts.updaterLoads).toBe(0)
-
-    await expect(configureOrcadRemoteUpdaterForLaunch(SUPERVISED_LINUX, node)).resolves.toBe(true)
-    expect(counts.updaterLoads).toBe(1)
+    expect(counts.fileCalls).toBe(0)
   })
 })

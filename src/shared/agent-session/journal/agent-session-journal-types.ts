@@ -239,6 +239,14 @@ export type AgentJournalApprovalItem = {
   personOnly?: true
   /** Its decline (the `reject_once` option) also carries the person's words to the agent. */
   declineFeedback?: true
+  /** Complete command from the provider's approval request, independent of display detail. */
+  executionCommand?: string
+  /** The complete folder that command runs in, when the request names one. */
+  executionCwd?: string
+  /** Allowing that command may run it outside the agent's sandbox. */
+  mayLeaveSandbox?: true
+  /** The provider's reason where Orca's own card shows none; a custom connector server's does. */
+  requestReason?: string
   detail: string | null
   options: AgentJournalPromptOption[]
   resolution: AgentJournalResolution

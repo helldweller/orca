@@ -7,6 +7,7 @@ import type {
 import type { AgentJournalItemIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import { boundInlineText } from '../../../native-chat/agent-session-journal/item-lifecycle/journal-payload-bounds'
 import { boundJournalPromptText } from '../../../native-chat/agent-session-journal/item-lifecycle/journal-prompt-body-bounds'
+import { completeApprovalCommand } from '../../../native-chat/agent-session-journal/item-lifecycle/journal-approval-command'
 import {
   CODEX_APPROVAL_DECISIONS,
   type CodexApprovalDecision
@@ -74,6 +75,57 @@ function readString(source: Record<string, unknown>, key: string): string | null
   return typeof value === 'string' && value.length > 0 ? value : null
 }
 
+// CommandExecutionRequestApprovalParams as Codex 0.180.0 generates it, experimental fields included.
+// These don't change what a one-time accept runs: ids, display, and offers of lasting rules.
+const COMMAND_APPROVAL_FIELDS = new Set([
+  'itemId',
+  'threadId',
+  'turnId',
+  'startedAtMs',
+  'reason',
+  'command',
+  'cwd',
+  'commandActions',
+  'availableDecisions',
+  'proposedExecpolicyAmendment'
+])
+// These ask for more than running the command here, unless null or the value given. A set approvalId is
+// a retry without the sandbox, or a callback from inside a running command.
+const PLAIN_COMMAND_APPROVAL_VALUES = new Map<string, string | null>([
+  ['kind', 'command'],
+  ['environmentId', 'local'],
+  ['approvalId', null],
+  ['additionalPermissions', null],
+  ['networkApprovalContext', null],
+  ['proposedNetworkPolicyAmendments', null]
+])
+
+/** The command and its folder, both whole, when accepting once runs that and nothing more. */
+function codexExecution(
+  params: Record<string, unknown>
+): Pick<AgentJournalApprovalItem, 'executionCommand' | 'executionCwd' | 'mayLeaveSandbox'> {
+  const plain = Object.entries(params).every(
+    ([key, value]) =>
+      COMMAND_APPROVAL_FIELDS.has(key) ||
+      (PLAIN_COMMAND_APPROVAL_VALUES.has(key) &&
+        (value === null || value === PLAIN_COMMAND_APPROVAL_VALUES.get(key)))
+  )
+  // Options fall back to a plain accept even where an explicit list has none; a button must not.
+  const offered = params.availableDecisions ?? ['accept']
+  const acceptable = Array.isArray(offered) && offered.includes('accept')
+  const executionCommand = plain && acceptable ? completeApprovalCommand(params.command) : undefined
+  if (executionCommand === undefined) {
+    return {}
+  }
+  // Codex asks mostly to leave its sandbox, and the request never says so.
+  const execution = { executionCommand, mayLeaveSandbox: true as const }
+  if (params.cwd === undefined || params.cwd === null) {
+    return execution
+  }
+  const executionCwd = completeApprovalCommand(params.cwd)
+  return executionCwd === undefined ? {} : { ...execution, executionCwd }
+}
+
 function boundNullablePromptText(value: string | null): string | null {
   return value === null ? null : boundJournalPromptText(value)
 }
@@ -125,11 +177,14 @@ export function codexApprovalItem(input: {
       resolution: { ...PENDING }
     }
   }
+  const reason = readString(params, 'reason')
   return {
     kind: 'approval',
     title:
       input.method === CODEX_COMMAND_APPROVAL_METHOD ? 'Run a command?' : 'Approve this action?',
     detail: boundNullablePromptText(approvalDetail(params) ?? input.detail),
+    ...(input.method === CODEX_COMMAND_APPROVAL_METHOD ? codexExecution(params) : {}),
+    ...(reason ? { requestReason: boundJournalPromptText(reason) } : {}),
     options: codexApprovalOptions(input.params),
     resolution: { ...PENDING }
   }

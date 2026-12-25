@@ -11,7 +11,10 @@ import {
 } from '../../shared/connectors/connector-cloud-contract'
 import { readAgentJournalTurn } from '../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import { agentSessionPromptQuestions } from '../../shared/agent-session/requests/prompts/agent-session-question-answer'
-import { formatConnectorApprovalSummary } from './external-conversation-approval-summary'
+import {
+  formatConnectorApprovalSummary,
+  formatExplainedApprovalSummary
+} from './external-conversation-approval-summary'
 import {
   answerAsyncQuestion,
   isAsyncQuestionPrompt,
@@ -29,6 +32,7 @@ import {
 } from './external-conversation-chat'
 import { refused, type Delivery } from './external-conversation-types'
 import { connectorWireId } from './external-conversation-wire-id'
+import { customConnectorServer } from '../connector-cloud/custom-connector-server'
 
 /** The first pending prompt as of the chat's last status publish. */
 function pendingItem(
@@ -92,6 +96,23 @@ function questionText(item: AgentJournalRenderItem): string | undefined {
 // Options travel by position: a journal option id can be longer than the wire's ids allow.
 const optionWireId = (index: number): string => String(index + 1)
 
+export const customSlackApprovals = (link: ExternalConversationLink): boolean =>
+  link.source === 'slack' && customConnectorServer() !== null
+
+export function approvalTermsChanged(shown: PendingPrompt, latest: PendingPrompt | null): boolean {
+  return (
+    shown.kind === 'approval' &&
+    latest?.kind === 'approval' &&
+    latest.promptId === shown.promptId &&
+    (latest.command !== shown.command ||
+      latest.cwd !== shown.cwd ||
+      JSON.stringify(latest.options) !== JSON.stringify(shown.options))
+  )
+}
+
+// Tie an offered choice to the approval revision, including when a later revision no longer has a command.
+const approvalOptionId = (id: string, revision: number): string => `${revision}:${id}`
+
 /** Approvals and one-pick questions are answerable here; anything else only Orca's chat view can answer. */
 export function pendingChatPrompt(
   chat: ConversationChat | null,
@@ -127,24 +148,36 @@ export function pendingChatPrompt(
         : {})
     }
   }
-  const summary = formatConnectorApprovalSummary(body, tool, {
-    markdown: link.source !== 'telegram' && link.source !== 'imessage'
-  })
+  const custom = customSlackApprovals(link)
+  const summary = custom
+    ? formatExplainedApprovalSummary(body, tool)
+    : formatConnectorApprovalSummary(body, tool, {
+        markdown: link.source !== 'telegram' && link.source !== 'imessage'
+      })
+  const sendsCommand = custom && !body.personOnly && Boolean(body.executionCommand)
   return {
     kind: 'approval',
     promptId,
-    tool,
+    // Beside the title: a connector server shows the summary as the agent's own words.
+    tool: sendsCommand && body.mayLeaveSandbox ? `${tool} May run outside the sandbox.` : tool,
     ...(summary ? { summary } : {}),
-    options: body.options.map(({ id, label, description }) => ({
-      id,
+    ...(sendsCommand
+      ? {
+          command: body.executionCommand,
+          ...(body.executionCwd ? { cwd: body.executionCwd } : {})
+        }
+      : {}),
+    options: body.options.map(({ id, label, description, intent }) => ({
+      id: custom ? approvalOptionId(id, item.revision) : id,
       label,
-      ...(description ? { description } : {})
+      ...(description ? { description } : {}),
+      ...(custom && intent ? { intent } : {})
     }))
   }
 }
 
 /** The host fields of an answer, as a click in Orca would send them; null when not offered. */
-function answerFields(item: AgentJournalRenderItem, answer: ConnectorAnswer) {
+function answerFields(item: AgentJournalRenderItem, answer: ConnectorAnswer, custom: boolean) {
   const target = { itemId: item.itemId, expectedRevision: item.revision }
   if (answer.text !== undefined) {
     const question = replyQuestion(item)
@@ -160,9 +193,13 @@ function answerFields(item: AgentJournalRenderItem, answer: ConnectorAnswer) {
   }
   const { optionId } = answer
   if (item.body.kind === 'approval') {
-    const option = item.body.options.find(
-      ({ id }) => id === optionId || connectorWireId(id) === optionId
-    )
+    if (custom && item.body.personOnly) {
+      return null
+    }
+    const option = item.body.options.find(({ id }) => {
+      const offered = custom ? approvalOptionId(id, item.revision) : id
+      return offered === optionId || connectorWireId(offered) === optionId
+    })
     return option ? { kind: 'approval' as const, fields: { ...target, optionId: option.id } } : null
   }
   const question = buttonQuestion(item)
@@ -198,7 +235,7 @@ export async function answerChatPrompt(
   if (answer.text === undefined && item.body.kind !== 'approval' && !buttonQuestion(item)) {
     return refused('prompt_unsupported')
   }
-  const answering = answerFields(item, answer)
+  const answering = answerFields(item, answer, customSlackApprovals(link))
   if (!answering) {
     return refused('option_not_offered')
   }

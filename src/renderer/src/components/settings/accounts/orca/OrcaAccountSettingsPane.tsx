@@ -22,7 +22,8 @@ import { appStoreActions } from '@/store/actions'
 export function accountStatusCopy(
   state: 'local' | 'unconfigured' | 'connected' | 'reconnect-required' | undefined,
   email: string | undefined,
-  t: Translate = translate
+  t: Translate = translate,
+  setupMessage?: string
 ): string {
   if (state === 'connected') {
     return email ?? t('auto.components.settings.orcaAccount.connected', 'Connected')
@@ -34,9 +35,12 @@ export function accountStatusCopy(
     )
   }
   if (state === 'unconfigured') {
-    return t(
-      'auto.components.settings.orcaAccount.unavailable',
-      'Orca sign-in is unavailable in this build.'
+    return (
+      setupMessage ??
+      t(
+        'auto.components.settings.orcaAccount.unavailable',
+        'Orca sign-in is unavailable in this build.'
+      )
     )
   }
   if (state === 'local') {
@@ -138,7 +142,12 @@ export function OrcaAccountSettingsPane(): React.JSX.Element {
       <div className="space-y-6">
         <OrcaAccountHeader
           name={authStatus?.cloud?.displayName}
-          line={accountStatusCopy(authStatus?.state, authStatus?.cloud?.email, t)}
+          line={accountStatusCopy(
+            authStatus?.state,
+            authStatus?.cloud?.email,
+            t,
+            authStatus?.setupMessage
+          )}
         >
           {connected ? (
             <Button

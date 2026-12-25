@@ -3,7 +3,7 @@ import type { OrcadTerminalCensus } from '../../../shared/remote-runtime/orcad-l
 import { emptyOrcadActivationRecord } from '../activation/orcad-activation-record'
 import { CURRENT_ORCAD_DAEMON_PROTOCOL } from '../activation/orcad-daemon-protocol-crossing'
 import { planOrcadUpdate } from '../activation/orcad-update-plan'
-import { managedOrcadUpdateForce } from './orcad-managed-update-decision'
+import { managedOrcadUpdateForce, planOrcadUpdateForIntent } from './orcad-managed-update-decision'
 
 // What a released orcad answers when its daemon never started: no session or in-process count.
 const OLDER_SERVER_UNCOUNTED: OrcadTerminalCensus = {
@@ -24,6 +24,20 @@ function planWith(force: ReturnType<typeof managedOrcadUpdateForce>) {
     force
   })
 }
+
+it('keeps a different managed build on connect and lets the user replace it with Update', () => {
+  const input = {
+    record: { ...emptyOrcadActivationRecord(), active: 'fork-build', activeAppVersion: '1.4.322' },
+    candidateVersion: 'other-build',
+    appVersion: '1.4.322',
+    failedBefore: false
+  }
+  expect(planOrcadUpdateForIntent('connect', input)).toEqual({
+    action: 'skip',
+    reason: 'other-build'
+  })
+  expect(planOrcadUpdateForIntent('update', input)).toEqual({ action: 'update' })
+})
 
 describe('managedOrcadUpdateForce', () => {
   it('keeps a bare force (CLI --force) deferring over an uncounted census', () => {

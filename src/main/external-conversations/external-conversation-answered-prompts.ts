@@ -14,7 +14,11 @@ import { conversationWorking } from './external-conversation-turn-state'
 import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
 import { PROMPT_ATTENTION_HOLD_MS } from '../native-chat/agent-session-wire/observations/structured-agent-session-prompt-hold'
 import { chatPaneKey, type ChatNews } from './external-conversation-chat'
-import { isAsyncQuestionPrompt } from './external-conversation-chat-prompts'
+import {
+  approvalTermsChanged,
+  customSlackApprovals,
+  isAsyncQuestionPrompt
+} from './external-conversation-chat-prompts'
 
 type ShownPrompt = Extract<ConversationEvent, { kind: 'prompt' }>
 export type PendingPromptsRead = (
@@ -127,6 +131,23 @@ export class AnsweredPrompts {
       this.shown.set(event.paneKey, event)
       this.told.set(event.paneKey, event.prompt.promptId)
       this.answeredHere.delete(event.paneKey)
+    }
+  }
+
+  /** Prompt attention reports new item ids. Republish an already shown approval whose terms changed. */
+  refreshApproval = (sessionId: string): void => {
+    const paneKey = chatPaneKey(sessionId)
+    const shown = this.shown.get(paneKey)?.prompt
+    if (shown?.kind !== 'approval') {
+      return
+    }
+    const link = findLinkForPane(this.deps.store, paneKey)?.link
+    if (
+      link &&
+      customSlackApprovals(link) &&
+      approvalTermsChanged(shown, this.deps.pendingPrompt(link))
+    ) {
+      this.tell({ kind: 'prompt', sessionId, promptId: shown.promptId })
     }
   }
 

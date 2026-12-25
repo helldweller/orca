@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { BrowserWindow } from 'electron'
 import { createDetachedNativeSettingsProjection } from '../../core-desktop/native-settings-projection'
+import type { UpdaterSetupOptions } from './updater-setup'
 
 const loadUpdaterService = vi.fn<() => Promise<unknown>>(() => new Promise<never>(() => {}))
 const electronApp = Object.assign(new EventEmitter(), { getVersion: () => '1.0.0' })
@@ -11,7 +12,9 @@ const fromPartition = vi.fn()
 vi.mock('electron', () => ({ app: electronApp, session: { fromPartition } }))
 vi.mock('../../window/app-window-registry', () => ({ mainWindow: () => null }))
 vi.mock('../../startup/diagnostics/startup-diagnostics', () => ({ logStartupMilestone: vi.fn() }))
-vi.mock('../../orca-profiles/cloud-auth/active-team-capabilities', () => ({}))
+vi.mock('../../orca-profiles/cloud-auth/active-team-capabilities', () => ({
+  getActiveTeamCapabilities: () => undefined
+}))
 vi.mock('../../orca-profiles/profile-storage-paths', () => ({}))
 vi.mock('../updater-service-slot', () => ({ loadUpdaterService }))
 vi.mock('../releases/updater-emergency-policy', () => ({
@@ -61,6 +64,19 @@ describe('scheduleMainWindowAutoUpdaterSetup', () => {
       }
     )
     expect(fromPartition).not.toHaveBeenCalled()
+  })
+
+  it('blocks stock desktop updates even with no Orca account', async () => {
+    const policy = vi.fn()
+    loadUpdaterService.mockResolvedValue({
+      setupAutoUpdater: (_window: BrowserWindow, options: UpdaterSetupOptions) =>
+        policy(options.getTeamUpdatePolicy?.())
+    })
+    await scheduleForShownWindow()
+    const { ensureAutoUpdaterConfigured } = await import('./main-window-updater')
+    await ensureAutoUpdaterConfigured()
+
+    expect(policy).toHaveBeenCalledWith({ orgIds: [], disableUpdates: true })
   })
 
   it('starts updater setup a few seconds after first paint, not on the paint tick', async () => {

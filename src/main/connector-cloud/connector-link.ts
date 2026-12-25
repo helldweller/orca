@@ -9,7 +9,10 @@ import { customConnectorServer } from './custom-connector-server'
  *  Cloud as this host's signed-in account; null without Orca Cloud auth config. */
 export function connectorLink(
   userDataPath: string
-): Pick<ConnectorCloudOptions, 'origin' | 'account' | 'mintFor' | 'fetchImpl' | 'signIn'> | null {
+): Pick<
+  ConnectorCloudOptions,
+  'origin' | 'account' | 'mintFor' | 'fetchImpl' | 'signIn' | 'customServer'
+> | null {
   const custom = customConnectorServer()
   if (custom) {
     return custom.link

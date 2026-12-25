@@ -177,41 +177,22 @@ export function orcadRemoteUpdaterLaunchArch(launch: {
     : null
 }
 
-/** Startup entry. Loads the updater only for a launch and an install it can serve; every other launch pays two cheap checks at most. */
+/** The standalone release feed has stock Orca builds only. This fork is updated manually. */
 export async function configureOrcadRemoteUpdaterForLaunch(
   launch: Parameters<typeof orcadRemoteUpdaterLaunchArch>[0],
-  options: Pick<
+  _options: Pick<
     OrcadRemoteUpdaterSetupOptions,
     'userDataPath' | 'installRoot' | 'getShutdownTrigger'
   >
 ): Promise<boolean> {
-  const markManualStandalone = (): void => {
-    if (!launch.managed) {
-      if (launch.supervisorOwned || launch.supervised) {
-        setRemoteServerUpdaterUnavailable('updater-unavailable', { manualOnly: true })
-      } else {
-        setRemoteServerUpdaterUnavailable('manual-service-update-required')
-      }
+  if (!launch.managed) {
+    if (launch.supervisorOwned || launch.supervised) {
+      setRemoteServerUpdaterUnavailable('updater-unavailable', { manualOnly: true })
+    } else {
+      setRemoteServerUpdaterUnavailable('manual-service-update-required')
     }
   }
-  const arch = orcadRemoteUpdaterLaunchArch(launch)
-  if (!arch) {
-    markManualStandalone()
-    return false
-  }
-  try {
-    const kind = await classifyStandaloneOrcadInstall(options.installRoot, options.userDataPath)
-    if (kind === 'none' || !(await probeOrcadRemoteStoreWritable(options.userDataPath))) {
-      markManualStandalone()
-      return false
-    }
-    const { configureOrcadRemoteUpdater } = await import('./orcad-remote-updater')
-    await configureOrcadRemoteUpdater({ ...options, arch })
-    return true
-  } catch (error) {
-    markManualStandalone()
-    throw error
-  }
+  return false
 }
 
 export function defaultOrcadAppVersion(): string {

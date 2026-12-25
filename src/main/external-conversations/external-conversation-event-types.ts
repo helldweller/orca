@@ -118,7 +118,8 @@ export type ConversationEventsDeps = {
   /** Native chats' prompts and turn ends; returns the release. */
   onChatNews: (
     listener: (news: ChatNews) => void,
-    onPlan: (sessionId: string, revision: string) => void
+    onPlan: (sessionId: string, revision: string) => void,
+    onObserved: (sessionId: string) => void
   ) => () => void
   onWatchDisposed?: () => void
   /** Read once per ended chat turn. */

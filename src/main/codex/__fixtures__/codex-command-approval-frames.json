@@ -1,0 +1,122 @@
+{
+  "codexVersion": "0.180.0",
+  "method": "item/commandExecution/requestApproval",
+  "frames": {
+    "untrusted": {
+      "kind": "command",
+      "threadId": "thread-1",
+      "turnId": "turn-1",
+      "itemId": "item-1",
+      "startedAtMs": 1798164589890,
+      "environmentId": "local",
+      "command": "/bin/bash -lc 'touch a'",
+      "cwd": "/tmp/work",
+      "commandActions": [
+        {
+          "type": "unknown",
+          "command": "touch a"
+        }
+      ],
+      "proposedExecpolicyAmendment": ["touch", "a"],
+      "availableDecisions": [
+        "accept",
+        {
+          "acceptWithExecpolicyAmendment": {
+            "execpolicy_amendment": ["touch", "a"]
+          }
+        },
+        "cancel"
+      ]
+    },
+    "escalatedInFolder": {
+      "kind": "command",
+      "threadId": "thread-1",
+      "turnId": "turn-1",
+      "itemId": "item-1",
+      "startedAtMs": 1798164589868,
+      "environmentId": "local",
+      "reason": "Clean the build.",
+      "command": "/bin/bash -lc 'rm -rf build'",
+      "cwd": "/tmp",
+      "commandActions": [
+        {
+          "type": "unknown",
+          "command": "rm -rf build"
+        }
+      ],
+      "proposedExecpolicyAmendment": ["rm", "-rf", "build"],
+      "availableDecisions": [
+        "accept",
+        {
+          "acceptWithExecpolicyAmendment": {
+            "execpolicy_amendment": ["rm", "-rf", "build"]
+          }
+        },
+        "cancel"
+      ]
+    },
+    "additionalPermissions": {
+      "kind": "command",
+      "threadId": "thread-1",
+      "turnId": "turn-1",
+      "itemId": "item-1",
+      "startedAtMs": 1798164589912,
+      "environmentId": "local",
+      "reason": "Write to /opt.",
+      "command": "/bin/bash -lc 'touch /opt/x'",
+      "cwd": "/tmp/work",
+      "commandActions": [
+        {
+          "type": "unknown",
+          "command": "touch /opt/x"
+        }
+      ],
+      "additionalPermissions": {
+        "network": null,
+        "fileSystem": {
+          "read": null,
+          "write": ["/opt"],
+          "entries": [
+            {
+              "path": {
+                "type": "path",
+                "path": "/opt"
+              },
+              "access": "write"
+            }
+          ]
+        }
+      },
+      "proposedExecpolicyAmendment": ["touch", "/opt/x"],
+      "availableDecisions": ["accept", "cancel"]
+    },
+    "sandboxRetry": {
+      "kind": "command",
+      "threadId": "thread-1",
+      "turnId": "turn-1",
+      "itemId": "item-1",
+      "startedAtMs": 1798164589944,
+      "approvalId": "sandbox-retry:706bdb5a-2790-4d19-bcc4-10f5669ccb4f",
+      "environmentId": "local",
+      "reason": "command failed; retry without sandbox?",
+      "command": "/bin/bash -lc 'touch /etc/probe3'",
+      "cwd": "/tmp/work",
+      "commandActions": [
+        {
+          "type": "unknown",
+          "command": "touch /etc/probe3"
+        }
+      ],
+      "proposedExecpolicyAmendment": ["touch", "/etc/probe3"],
+      "availableDecisions": [
+        "accept",
+        {
+          "acceptWithExecpolicyAmendment": {
+            "execpolicy_amendment": ["touch", "/etc/probe3"]
+          }
+        },
+        "cancel"
+      ]
+    }
+  }
+}

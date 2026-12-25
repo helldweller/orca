@@ -1,3 +1,5 @@
+import type { AgentJournalPromptIntent } from '../../agent-session/journal/agent-session-journal-types'
+
 export type PendingPromptOption = { id: string; label: string; description?: string }
 
 /** Remote-answerable prompts; treat unknown future kinds as unsupported. */
@@ -7,7 +9,10 @@ export type PendingPrompt =
       promptId: string
       tool: string
       summary?: string
-      options: PendingPromptOption[]
+      command?: string
+      /** Where `command` runs; only beside it. */
+      cwd?: string
+      options: (PendingPromptOption & { intent?: AgentJournalPromptIntent })[]
     }
   | {
       kind: 'question'

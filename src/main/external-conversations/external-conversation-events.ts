@@ -89,7 +89,8 @@ export class ConversationEvents {
       })
       const releaseChats = this.deps.onChatNews(
         (news) => this.answered.tell(news),
-        (sessionId, revision) => this.activity.observe(chatPaneKey(sessionId), revision)
+        (sessionId, revision) => this.activity.observe(chatPaneKey(sessionId), revision),
+        this.answered.refreshApproval
       )
       this.release = () => {
         unsubscribe()

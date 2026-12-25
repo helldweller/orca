@@ -21,6 +21,7 @@ import {
 } from './orcad-remote-updater-eligibility'
 import {
   getRemoteServerUpdaterSnapshot,
+  installRemoteServerUpdater,
   resetRemoteServerUpdaterForTests
 } from '../../runtime/hosts/management/remote-server-updater'
 
@@ -134,6 +135,26 @@ describe('orcadRemoteUpdaterLaunchArch', () => {
       automatic: false,
       reason: 'manual-service-update-required'
     })
+  })
+
+  it('requires a manual update even for a supervised, eligible standalone package', async () => {
+    const { installRoot, data } = await basePackage(
+      'orca 1.4.322\norcad 0.1.0+aaaaaaaaaaaa\ntarget linux-x64-glibc\nnode 24.1.0\n'
+    )
+    await mkdir(data)
+    await expect(
+      configureOrcadRemoteUpdaterForLaunch(
+        { platform: 'linux', arch: 'x64', supervisorOwned: true, managed: false },
+        { userDataPath: data, installRoot, getShutdownTrigger: () => null }
+      )
+    ).resolves.toBe(false)
+    expect((await getRemoteServerUpdaterSnapshot('fork')).support).toMatchObject({
+      automatic: false,
+      manualOnly: true
+    })
+    await expect(installRemoteServerUpdater('fork')).rejects.toThrow(
+      'remote_update_manual_required'
+    )
   })
 })
 

@@ -159,18 +159,20 @@ export class ConnectorCloud {
 
   /** Just before the desktop signs out: stop now, and drop turn ends no other account can report. */
   signOutStarted(): void {
-    this.signingOut = true
-    this.noteAccount()
-    this.stopClient()
-    if (this.events) {
-      this.events.clear()
-      this.events = null
-    } else {
-      ConnectorTurnEvents.clearStored(this.options.userDataPath)
+    if (!this.options.customServer) {
+      this.signingOut = true
+      this.noteAccount()
+      this.stopClient()
+      if (this.events) {
+        this.events.clear()
+        this.events = null
+      } else {
+        ConnectorTurnEvents.clearStored(this.options.userDataPath)
+      }
+      // What linked conversations' cards showed was this account's; a later sign-in starts afresh.
+      this.options.machine.resetConversations?.()
+      this.options.onStatusChanged?.()
     }
-    // What linked conversations' cards showed was this account's; a later sign-in starts afresh.
-    this.options.machine.resetConversations?.()
-    this.options.onStatusChanged?.()
   }
 
   /** Quit or relaunch: stop now; pending turn ends stay on disk for the next launch of this account. */
@@ -180,11 +182,13 @@ export class ConnectorCloud {
 
   /** The sign-out ended, either way; a sign-in that finished meanwhile resumes here. */
   signOutFinished(): void {
-    this.signingOut = false
-    // A sign-in that finished meanwhile was seen as none: the account it left is taken up now.
-    this.noteAccount()
-    this.reconcile()
-    this.options.onStatusChanged?.()
+    if (!this.options.customServer) {
+      this.signingOut = false
+      // A sign-in that finished meanwhile was seen as none: the account it left is taken up now.
+      this.noteAccount()
+      this.reconcile()
+      this.options.onStatusChanged?.()
+    }
   }
 
   /** Where Orca Cloud's connector routes are, for a device that calls them with its own credential. */
@@ -372,16 +376,12 @@ export class ConnectorCloud {
   readonly setAsideReplyIds = (): readonly string[] => this.events?.setAsideReplyIds() ?? []
 
   /** Null while no client runs: signed out, no bot the cloud can reach, or Orca quitting. */
-  reply(
-    ...args: Parameters<ConnectorPollClient['reply']>
-  ): ReturnType<ConnectorPollClient['reply']> | null {
+  reply(...args: Parameters<ConnectorPollClient['reply']>) {
     return this.client?.reply(...args) ?? null
   }
 
   /** Null while no client runs: signed out, no bot the cloud can reach, or Orca quitting. */
-  postAsBot(
-    ...args: Parameters<ConnectorPollClient['postAsBot']>
-  ): ReturnType<ConnectorPollClient['postAsBot']> | null {
+  postAsBot(...args: Parameters<ConnectorPollClient['postAsBot']>) {
     return this.client?.postAsBot(...args) ?? null
   }
 

@@ -8,6 +8,7 @@ import type { InviteWakeSignIn } from './connector-invite-wake'
 export type ConnectorCloudOptions = {
   userDataPath: string
   origin: string
+  customServer?: true
   machine: ConnectorMachine
   /** The signed-in Orca account, or null while signed out. */
   account: () => string | null

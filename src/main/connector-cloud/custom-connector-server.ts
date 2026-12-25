@@ -44,7 +44,9 @@ function originOf(url: string): string | null {
     return null
   }
   const hostname = new URL(origin).hostname.replace(/\.+$/, '')
-  return ['connector.orca.dev', 'connector.onorca.dev', 'login.onorca.dev'].includes(hostname)
+  return ['orca.dev', 'onorca.dev'].some(
+    (domain) => hostname === domain || hostname.endsWith(`.${domain}`)
+  )
     ? null
     : origin
 }
@@ -159,7 +161,7 @@ const fetchSayingRefusedToken: typeof globalThis.fetch = async (input, init) => 
 
 type CustomConnectorServer = {
   /** No `signIn`: the Orca sign-in's own token must never reach this server. */
-  link: Pick<ConnectorCloudOptions, 'origin' | 'account' | 'mintFor' | 'fetchImpl'>
+  link: Pick<ConnectorCloudOptions, 'origin' | 'account' | 'mintFor' | 'fetchImpl' | 'customServer'>
   error: string | null
 }
 
@@ -180,6 +182,7 @@ export async function loadCustomConnectorServer(): Promise<void> {
     ? {
         error,
         link: {
+          customServer: true,
           origin: originOf(url) ?? 'https://custom-connector.invalid',
           account: () => CUSTOM_CONNECTOR_ACCOUNT,
           fetchImpl: fetchSayingRefusedToken,

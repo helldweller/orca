@@ -10,6 +10,7 @@ import { z } from 'zod'
 import { setAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import { setSecretStore } from '../../shared/secure-storage/secret-store'
 import { setMainHttpClient } from '../network/http-client'
+import { initializeTeamCapabilities } from '../orca-profiles/cloud-auth/initialize-team-capabilities'
 import { getOrcaCloudAuthConfig } from '../orca-profiles/cloud-auth/profile-cloud-auth-config'
 import { linkOrcaProfileToCloud } from '../orca-profiles/cloud-auth/profile-cloud-index'
 import { signInCloudSession } from '../orca-profiles/cloud-session/profile-cloud-session-owner'
@@ -18,6 +19,7 @@ import { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { RpcDispatcher } from '../runtime/rpc/dispatcher'
 import { BOT_CONNECTOR_SERVER_METHODS } from '../runtime/rpc/methods/bots-connector-server'
 import { createConnectorCloud } from './connector-cloud-install'
+import { ConnectorTurnEvents } from './connector-turn-events'
 import {
   checkCustomConnectorServer,
   customConnectorListFacts,
@@ -153,6 +155,36 @@ describe('turned off or never set', () => {
 })
 
 describe('turned on', () => {
+  it('loads the saved server during team capability startup before cloud auth can use its packaged defaults', async () => {
+    await saveCustomConnectorServer({ enabled: true, url: OWN, token: OWN_TOKEN })
+    expect(getOrcaCloudAuthConfig({}, true, false).configured).toBe(true)
+
+    await initializeTeamCapabilities(home.dir, ensureActiveOrcaProfile(home.dir).profile)
+
+    expect(getOrcaCloudAuthConfig({}, true, false)).toEqual({
+      configured: false,
+      setupMessage: 'Orca Cloud sign-in is unavailable while a custom connector server is on.'
+    })
+    expect(customConnectorListFacts()).toEqual({ connectorCustomServer: true })
+  })
+
+  it('keeps the custom server and its persisted outbox when signing out of Orca', async () => {
+    signInToOrca()
+    await saveCustomConnectorServer({ enabled: true, url: OWN, token: OWN_TOKEN })
+    const cloud = await restartedConnector()
+    const outbox = join(home.dir, 'connector-turn-outbox.json')
+    const saved = '{"account":"custom-connector-server","turnEnds":[]}'
+    writeFileSync(outbox, saved)
+
+    cloud?.signOutStarted()
+    expect(cloud?.signedInAccount()).toBe('custom-connector-server')
+    cloud?.signOutFinished()
+    await ConnectorTurnEvents.settled()
+
+    expect(readFileSync(outbox, 'utf8')).toBe(saved)
+    expect(requests).toEqual([])
+  })
+
   it('works with no Orca account or auth config, and a new token keeps the account', async () => {
     await saveCustomConnectorServer({ enabled: true, url: `${OWN}/`, token: OWN_TOKEN })
     const before = await restartedConnector()
@@ -250,9 +282,12 @@ describe('checking and changing it', () => {
     expect(requests).toEqual([])
 
     for (const url of [
+      'https://orca.dev',
+      'https://onorca.dev',
       'https://connector.orca.dev',
       'https://connector.onorca.dev',
-      'https://login.onorca.dev.:443'
+      'https://login.onorca.dev.:443',
+      'https://nested.service.orca.dev'
     ]) {
       await expect(checkCustomConnectorServer({ url, token: OWN_TOKEN })).resolves.toBe(
         'bad-address'

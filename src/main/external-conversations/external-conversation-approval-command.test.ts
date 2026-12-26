@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it, vi } from 'vitest'
 import type { AgentJournalApprovalItem } from '../../shared/agent-session/journal/agent-session-journal-types'
+import { CONNECTOR_PROMPT_LIMITS } from '../../shared/connectors/connector-cloud-contract'
 import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
 import { acpPermissionPresentation } from '../acp/requests/acp-timeline-requests'
 import { AcpTimelineTranslator } from '../acp/timeline/acp-timeline-translator'
@@ -13,6 +14,7 @@ import { connectorSnapshot } from '../connector-cloud/connector-snapshot'
 import { AnsweredPrompts } from './external-conversation-answered-prompts'
 import { chatPaneKey, type ChatNews, type ConversationChat } from './external-conversation-chat'
 import { answerChatPrompt, pendingChatPrompt } from './external-conversation-chat-prompts'
+import { connectorWireId } from './external-conversation-wire-id'
 
 const custom = vi.hoisted(() => ({ enabled: true }))
 vi.mock('../connector-cloud/custom-connector-server', () => ({
@@ -63,8 +65,8 @@ function approvalChat(body: AgentJournalApprovalItem, revision = 3) {
   return { chat, respondToPrompt }
 }
 
-function approval(body: AgentJournalApprovalItem) {
-  const { chat } = approvalChat(body)
+function approval(body: AgentJournalApprovalItem, revision = 3) {
+  const { chat } = approvalChat(body, revision)
   const prompt = pendingChatPrompt(chat, link)
   if (prompt?.kind !== 'approval') {
     throw new Error('expected a pending approval')
@@ -151,9 +153,9 @@ describe('self-hosted Slack approval commands', () => {
       command: "/bin/bash -lc 'touch a'",
       cwd: '/tmp/work'
     })
-    expect(plain.options).toEqual([
-      { id: '3:accept', label: 'Allow', intent: 'allow_once', own: 'allow' },
-      { id: '3:cancel', label: 'Stop', own: 'stop' }
+    expect(plain.options.map(({ id: _id, ...option }) => option)).toEqual([
+      { label: 'Allow', intent: 'allow_once', own: 'allow' },
+      { label: 'Stop', own: 'stop' }
     ])
     const elsewhere = codexApproval(codexFrames.escalatedInFolder)
     expect(elsewhere).toMatchObject({ command: "/bin/bash -lc 'rm -rf build'", cwd: '/tmp' })
@@ -263,7 +265,14 @@ describe('self-hosted Slack approval commands', () => {
       {
         kind: 'snapshot',
         conversations: [
-          { ...pane, agent: 'claude', working: true, prompt: pending, turnId: 1, activeAt: 1 }
+          {
+            ...pane,
+            agent: 'claude',
+            working: true,
+            prompt: pendingChatPrompt(chat, link),
+            turnId: 1,
+            activeAt: 1
+          }
         ]
       },
       1
@@ -271,7 +280,7 @@ describe('self-hosted Slack approval commands', () => {
     expect(event).toMatchObject({
       prompt: {
         command: 'touch c9-probe-fg.txt',
-        options: [{ id: '3:allow', intent: 'allow_once' }, {}, {}]
+        options: [{ intent: 'allow_once' }, {}, {}]
       }
     })
     expect(snapshot.conversations[0]?.prompt).toEqual(event?.kind === 'prompt' && event.prompt)
@@ -337,20 +346,61 @@ describe('self-hosted Slack approval commands', () => {
     expect(news).toHaveLength(1)
   })
 
-  it('rejects a choice sent for the previous revision even if the prompt and provider option ids were reused', async () => {
-    const { chat, respondToPrompt } = approvalChat(claudeBody(undefined, { command: 'pwd' }), 4)
+  it('accepts a long provider option only with a button issued for the current approval terms', async () => {
+    const id = 'allow'.repeat(100)
+    const body: AgentJournalApprovalItem = {
+      ...claudeBody(),
+      executionCommand: 'pwd',
+      executionCwd: '/tmp/work',
+      options: [{ id, label: 'Allow', intent: 'allow_once' }]
+    }
+    const { chat, respondToPrompt } = approvalChat(body, 4)
+    const { id: optionId } = approval(body, 4).options[0]!
     const answer = { promptId: 'prompt-1', signal: new AbortController().signal }
-    expect(await answerChatPrompt(chat, link, { ...answer, optionId: '3:allow' })).toMatchObject({
-      reason: 'option_not_offered'
-    })
+    expect(optionId.length).toBeLessThanOrEqual(CONNECTOR_PROMPT_LIMITS.maxOpaqueIdLength)
+    expect(connectorWireId(optionId)).toBe(optionId)
+    for (const invalidId of [
+      'x'.repeat(optionId.length),
+      approval(body, 3).options[0]!.id,
+      approval({ ...body, executionCommand: 'ls' }, 4).options[0]!.id,
+      approval({ ...body, executionCwd: '/tmp/other' }, 4).options[0]!.id,
+      approval({ ...body, options: [{ id, label: 'Reject', intent: 'reject_once' }] }, 4)
+        .options[0]!.id
+    ]) {
+      expect(await answerChatPrompt(chat, link, { ...answer, optionId: invalidId })).toEqual({
+        outcome: 'refused',
+        reason: 'option_not_offered'
+      })
+    }
     expect(respondToPrompt).not.toHaveBeenCalled()
-    expect(await answerChatPrompt(chat, link, { ...answer, optionId: '4:allow' })).toEqual({
+    expect(await answerChatPrompt(chat, link, { ...answer, optionId })).toEqual({
       outcome: 'accepted'
     })
     expect(respondToPrompt).toHaveBeenCalledWith(
       expect.anything(),
-      expect.objectContaining({ optionId: 'allow', expectedRevision: 4 })
+      expect.objectContaining({ optionId: id, expectedRevision: 4 })
     )
+  })
+
+  it('refuses a button from the previous Orca process and accepts the newly issued button', async () => {
+    const body = claudeBody()
+    const { chat, respondToPrompt } = approvalChat(body)
+    const answer = { promptId: 'prompt-1', signal: new AbortController().signal }
+    const optionId = approval(body).options[0]!.id
+    vi.resetModules()
+    const restarted = await import('./external-conversation-chat-prompts')
+    expect(await restarted.answerChatPrompt(chat, link, { ...answer, optionId })).toEqual({
+      outcome: 'refused',
+      reason: 'option_not_offered'
+    })
+    expect(respondToPrompt).not.toHaveBeenCalled()
+    const fresh = restarted.pendingChatPrompt(chat, link)
+    if (fresh?.kind !== 'approval') {
+      throw new Error('expected a pending approval')
+    }
+    expect(
+      await restarted.answerChatPrompt(chat, link, { ...answer, optionId: fresh.options[0]!.id })
+    ).toEqual({ outcome: 'accepted' })
   })
 
   it.each([
@@ -368,15 +418,18 @@ describe('self-hosted Slack approval commands', () => {
       },
       detail: null
     })
-    const { chat, respondToPrompt } = approvalChat({
+    const withAlwaysDeny: AgentJournalApprovalItem = {
       ...body,
       options: [
         ...body.options,
         { id: 'always-deny', label: 'Always deny', intent: 'reject_always' }
       ]
-    })
+    }
+    const { chat, respondToPrompt } = approvalChat(withAlwaysDeny)
+    const shown = approval(withAlwaysDeny)
+    const offered = shown.options[withAlwaysDeny.options.findIndex(({ id }) => id === optionId)]!
     const answer = { promptId: 'prompt-1', signal: new AbortController().signal }
-    expect(await answerChatPrompt(chat, link, { ...answer, optionId: `3:${optionId}` })).toEqual(
+    expect(await answerChatPrompt(chat, link, { ...answer, optionId: offered.id })).toEqual(
       expected
     )
     if (expected.outcome === 'refused') {

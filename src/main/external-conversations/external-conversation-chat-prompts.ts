@@ -33,7 +33,11 @@ import {
   liveLinkAgent
 } from './external-conversation-chat'
 import { refused, type Delivery } from './external-conversation-types'
-import { connectorWireId } from './external-conversation-wire-id'
+import {
+  approvalOptionId,
+  connectorWireId,
+  matchesApprovalOptionId
+} from './external-conversation-wire-id'
 import { customConnectorServer } from '../connector-cloud/custom-connector-server'
 
 /** The first pending prompt as of the chat's last status publish. */
@@ -115,9 +119,6 @@ export function approvalTermsChanged(shown: PendingPrompt, latest: PendingPrompt
   )
 }
 
-// Tie an offered choice to the approval revision, including when a later revision no longer has a command.
-const approvalOptionId = (id: string, revision: number): string => `${revision}:${id}`
-
 /** Approvals and one-pick questions are answerable here; anything else only Orca's chat view can answer. */
 export function pendingChatPrompt(
   chat: ConversationChat | null,
@@ -180,7 +181,7 @@ export function pendingChatPrompt(
       const { id, label, description, intent } = option
       const own = ORCA_WORDED_AGENTS.has(agent) ? approvalJournalOwnOption(option) : undefined
       return {
-        id: custom ? approvalOptionId(id, item.revision) : id,
+        id: custom ? approvalOptionId(item, body, option) : id,
         label,
         ...(description ? { description } : {}),
         ...(own ? { own } : {}),
@@ -206,14 +207,16 @@ function answerFields(item: AgentJournalRenderItem, answer: ConnectorAnswer, cus
       : null
   }
   const { optionId } = answer
-  if (item.body.kind === 'approval') {
-    if (custom && item.body.personOnly) {
+  const { body } = item
+  if (body.kind === 'approval') {
+    if (custom && body.personOnly) {
       return null
     }
-    const option = item.body.options.find(({ id }) => {
-      const offered = custom ? approvalOptionId(id, item.revision) : id
-      return offered === optionId || connectorWireId(offered) === optionId
-    })
+    const option = body.options.find((choice) =>
+      custom
+        ? matchesApprovalOptionId(approvalOptionId(item, body, choice), optionId)
+        : choice.id === optionId || connectorWireId(choice.id) === optionId
+    )
     if (
       !option ||
       (custom && (option.intent === 'allow_always' || option.intent === 'reject_always'))

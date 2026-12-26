@@ -8,6 +8,7 @@ Orca bots get Slack messages through Orca Cloud, whose connector service isn't i
 
 - Settings › Bots has a switch, address and token for your own connector server. Changes apply after you restart Orca.
 - While the switch is on, Orca never falls back to Orca Cloud: if your server fails, you see an error.
+- Slack's Allow once, Reject and Stop buttons require a build of this fork.
 - In-app updates are always off: they would install regular Orca. Connecting over SSH doesn't update the Orca server there.
 
 **What you give up**

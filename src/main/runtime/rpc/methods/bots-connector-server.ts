@@ -1,5 +1,6 @@
 import {
   ConnectorServerCheck,
+  ConnectorServerGet,
   ConnectorServerSave,
   type ConnectorServerState
 } from '../../../../shared/rpc-contract/bots-connector-server-params'
@@ -33,13 +34,26 @@ async function stateOf(runtime: OrcaRuntimeService): Promise<ConnectorServerStat
   }
 }
 
+async function checkSaved(state: ConnectorServerState): Promise<ConnectorServerState> {
+  if (!state.enabled || !state.hasToken || state.error) {
+    return state
+  }
+  return { ...state, checkResult: await checkCustomConnectorServer({ url: state.url }) }
+}
+
 /** The saved settings; the connector takes them up when Orca restarts. */
 export const BOT_CONNECTOR_SERVER_METHODS = [
   defineMethod({
     name: 'bots.connectorServer.get',
     ...notShared('workspace'),
-    params: null,
-    handler: (_params, { runtime }) => stateOf(runtime)
+    params: ConnectorServerGet,
+    handler: async (params, context) => {
+      if (params?.checkSaved) {
+        ownerOnly(context, OWNER_SETS_IT)
+      }
+      const state = await stateOf(context.runtime)
+      return params?.checkSaved ? checkSaved(state) : state
+    }
   }),
   defineMethod({
     name: 'bots.connectorServer.check',
@@ -58,7 +72,7 @@ export const BOT_CONNECTOR_SERVER_METHODS = [
     handler: async (params, context) => {
       ownerOnly(context, OWNER_SETS_IT)
       await saveCustomConnectorServer(params)
-      return await stateOf(context.runtime)
+      return checkSaved(await stateOf(context.runtime))
     }
   })
 ]

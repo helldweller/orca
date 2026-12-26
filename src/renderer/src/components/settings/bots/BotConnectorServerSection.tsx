@@ -110,11 +110,13 @@ function NoteLine({ note }: { note: Note }): React.JSX.Element {
 function ConnectorServerForm({
   computer,
   saved,
+  savedCheckNote,
   onSave,
   onCancel
 }: {
   computer: BotSettingsComputer
   saved: ConnectorServerState
+  savedCheckNote: Note | null
   onSave: (draft: ConnectorServerDraft) => Promise<void>
   /** Closes an unsaved form; absent while it edits what is on. */
   onCancel?: () => void
@@ -142,6 +144,7 @@ function ConnectorServerForm({
     setReplacing(false)
     return null
   }
+  const feedback = note ?? (keepsToken && !busy ? savedCheckNote : null)
   return (
     <form
       className="space-y-3"
@@ -212,7 +215,7 @@ function ConnectorServerForm({
           />
         )}
       </div>
-      {note ? <NoteLine note={note} /> : null}
+      {feedback ? <NoteLine note={feedback} /> : null}
       <div className="flex flex-wrap items-center gap-1.5">
         <Button type="submit" size="xs" disabled={busy !== null}>
           {busy === 'save'
@@ -250,7 +253,7 @@ export function BotConnectorServerSection({
   computer: BotSettingsComputer
 }): React.JSX.Element | null {
   const t = useTranslate()
-  const { state, save } = useConnectorServer(computer.hostId)
+  const { state, save, checkedOnSave, checkingSaved } = useConnectorServer(computer.hostId)
   // Switched on, not saved yet.
   const [opening, setOpening] = useState(false)
   const [failure, setFailure] = useState<Note | null>(null)
@@ -284,7 +287,10 @@ export function BotConnectorServerSection({
     )
   }
   const problem = state.error ? { text: state.error, failed: true } : null
-  const note = failure ?? problem ?? (state.restartNeeded ? null : runningNote(t, state))
+  const checked = state.checkResult ? checkNote(t, state.checkResult) : null
+  const showRunning =
+    !state.restartNeeded && !checked?.failed && (!checkingSaved || state.running?.connected)
+  const note = failure ?? problem ?? (showRunning ? runningNote(t, state) : null)
   return (
     <section className={SETTINGS_GROUP_BLOCK_CLASS}>
       <SettingsSubsectionHeader
@@ -328,6 +334,7 @@ export function BotConnectorServerSection({
           key={state.url}
           computer={computer}
           saved={state}
+          savedCheckNote={checked?.failed || checkedOnSave ? checked : null}
           onSave={async (draft) => {
             await save({ ...draft, enabled: true })
             setOpening(false)

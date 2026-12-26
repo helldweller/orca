@@ -14,6 +14,7 @@ Orca bots get Slack messages through Orca Cloud, whose connector service isn't i
 **What you give up**
 
 - orca-connector handles only Slack. With the switch on, Orca's GitHub, Linear, Discord and webhook connectors don't work, nor does anything that needs an Orca account, such as phone access through it.
+- While the switch is on, Orca notifications from that computer won't reach your phone, including when you connect directly.
 - New Orca releases arrive late, after I merge them.
 - The connector protocol is internal to Orca and can change.
 

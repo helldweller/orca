@@ -355,7 +355,7 @@ describe('bots.connectorServer', () => {
     ])
   })
 
-  it('saves a refused token and returns the same result as Check', async () => {
+  it('saves a token without contacting the server and checks it on request', async () => {
     await loadCustomConnectorServer()
     refusesToken = true
     const rpc = dispatcher()
@@ -366,14 +366,16 @@ describe('bots.connectorServer', () => {
       call('bots.connectorServer.save', { enabled: true, url: OWN, token: OWN_TOKEN })
     ).resolves.toMatchObject({
       ok: true,
-      result: { enabled: true, hasToken: true, restartNeeded: true, checkResult: 'token-refused' }
+      result: { enabled: true, hasToken: true, restartNeeded: true }
     })
-    expect(requests).toHaveLength(1)
-    await expect(call('bots.connectorServer.check', { url: OWN })).resolves.toMatchObject({
+    expect(requests).toEqual([])
+    await expect(call('bots.connectorServer.get', { checkSaved: true })).resolves.toMatchObject({
       ok: true,
-      result: { result: 'token-refused' }
+      result: { checkResult: 'token-refused' }
     })
-    expect(requests[1]).toEqual(requests[0])
+    expect(requests).toEqual([
+      { url: `${OWN}/v1/connector/access-requests`, token: `Bearer ${OWN_TOKEN}` }
+    ])
   })
 
   it('keeps the token out of answers, logs and the file, and refuses an agent', async () => {

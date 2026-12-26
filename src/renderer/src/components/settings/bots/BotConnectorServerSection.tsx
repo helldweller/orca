@@ -159,11 +159,11 @@ function ConnectorServerForm({
         {computer.local
           ? t(
               'settings.bots.connectorServer.warning',
-              'While this is on, Orca Cloud sign-in, phone access through your Orca account, and cloud connectors are unavailable on this computer.'
+              'While this is on, Orca Cloud sign-in, phone access through your Orca account, and cloud connectors are unavailable on this computer. Orca notifications from this computer won’t reach your phone.'
             )
           : t(
               'settings.bots.connectorServer.warningOnHost',
-              'While this is on, Orca Cloud sign-in, phone access through your Orca account, and cloud connectors are unavailable on {{host}}.',
+              'While this is on, Orca Cloud sign-in, phone access through your Orca account, and cloud connectors are unavailable on {{host}}. Orca notifications from this host won’t reach your phone.',
               { host: computer.name }
             )}
       </p>
@@ -288,9 +288,11 @@ export function BotConnectorServerSection({
   }
   const problem = state.error ? { text: state.error, failed: true } : null
   const checked = state.checkResult ? checkNote(t, state.checkResult) : null
-  const showRunning =
-    !state.restartNeeded && !checked?.failed && (!checkingSaved || state.running?.connected)
-  const note = failure ?? problem ?? (showRunning ? runningNote(t, state) : null)
+  const running = !state.restartNeeded && !checked?.failed ? runningNote(t, state) : null
+  const note =
+    failure ??
+    problem ??
+    (running?.failed || !checkingSaved || state.running?.connected ? running : null)
   return (
     <section className={SETTINGS_GROUP_BLOCK_CLASS}>
       <SettingsSubsectionHeader

@@ -17,22 +17,56 @@ export function useConnectorServer(hostId: ExecutionHostId) {
   const [checkedOnSave, setCheckedOnSave] = useState(false)
   const [checkingSaved, setCheckingSaved] = useState(true)
   const saveRevision = useRef(0)
+  const checkSaved = useCallback(
+    async (saved: ConnectorServerState | undefined, revision: number): Promise<void> => {
+      try {
+        if (!saved?.enabled || !saved.hasToken || saved.error) {
+          return
+        }
+        setCheckingSaved(true)
+        const { checkResult } = await callRuntimeRpc<ConnectorServerState>(
+          botHostTarget(hostId),
+          'bots.connectorServer.get',
+          { checkSaved: true }
+        )
+        if (revision === saveRevision.current && checkResult) {
+          setState((previous) =>
+            previous &&
+            previous !== 'unsupported' &&
+            previous.enabled &&
+            previous.url === saved.url &&
+            previous.restartNeeded === saved.restartNeeded &&
+            (previous.restartNeeded || !previous.running?.connected)
+              ? { ...previous, checkResult }
+              : previous
+          )
+        }
+      } catch {
+        // The running status is still available if the optional check fails.
+      } finally {
+        if (revision === saveRevision.current) {
+          setCheckingSaved(false)
+        }
+      }
+    },
+    [hostId]
+  )
   useEffect(() => {
     let live = true
-    const read = (checkSaved: boolean): Promise<ConnectorServerState | undefined> => {
+    const read = (): Promise<ConnectorServerState | undefined> => {
       const revision = saveRevision.current
       return callRuntimeRpc<ConnectorServerState>(
         botHostTarget(hostId),
         'bots.connectorServer.get',
-        checkSaved ? { checkSaved: true } : null
+        null
       ).then(
         (answer) => {
           if (!live || revision !== saveRevision.current) {
             return
           }
           setState((previous) =>
-            !checkSaved &&
             answer.enabled &&
+            (answer.restartNeeded || !answer.running?.connected) &&
             previous &&
             previous !== 'unsupported' &&
             previous.url === answer.url &&
@@ -44,33 +78,35 @@ export function useConnectorServer(hostId: ExecutionHostId) {
           return answer
         },
         (error: unknown) => {
-          if (live && error instanceof RuntimeRpcCallError && error.code === 'method_not_found') {
+          if (
+            live &&
+            revision === saveRevision.current &&
+            error instanceof RuntimeRpcCallError &&
+            error.code === 'method_not_found'
+          ) {
             setState('unsupported')
           }
           return undefined
         }
       )
     }
-    void read(false)
-      .then(async (saved) => {
-        if (live && saved?.enabled && saved.hasToken && !saved.error) {
-          await read(true)
-        }
-      })
-      .finally(() => {
-        if (live) {
-          setCheckingSaved(false)
-        }
-      })
-    const stop = onBotsChanged(() => void read(false), hostId, { kinds: ['settings'] })
+    const revision = saveRevision.current
+    void read().then((saved) => {
+      if (revision === saveRevision.current) {
+        void checkSaved(saved, revision)
+      }
+    })
+    const stop = onBotsChanged(() => void read(), hostId, { kinds: ['settings'] })
     return () => {
       live = false
+      ++saveRevision.current
       stop()
     }
-  }, [hostId])
+  }, [checkSaved, hostId])
   const save = useCallback(
     async (next: ConnectorServerDraft & { enabled: boolean }): Promise<void> => {
       const revision = ++saveRevision.current
+      setCheckingSaved(false)
       const answer = await callRuntimeRpc<ConnectorServerState>(
         botHostTarget(hostId),
         'bots.connectorServer.save',
@@ -79,9 +115,10 @@ export function useConnectorServer(hostId: ExecutionHostId) {
       if (revision === saveRevision.current) {
         setState(answer)
         setCheckedOnSave(true)
+        void checkSaved(answer, revision)
       }
     },
-    [hostId]
+    [checkSaved, hostId]
   )
   return { state, save, checkedOnSave, checkingSaved }
 }

@@ -72,7 +72,7 @@ export const BOT_CONNECTOR_SERVER_METHODS = [
     handler: async (params, context) => {
       ownerOnly(context, OWNER_SETS_IT)
       await saveCustomConnectorServer(params)
-      return checkSaved(await stateOf(context.runtime))
+      return stateOf(context.runtime)
     }
   })
 ]

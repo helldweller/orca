@@ -214,7 +214,13 @@ function answerFields(item: AgentJournalRenderItem, answer: ConnectorAnswer, cus
       const offered = custom ? approvalOptionId(id, item.revision) : id
       return offered === optionId || connectorWireId(offered) === optionId
     })
-    return option ? { kind: 'approval' as const, fields: { ...target, optionId: option.id } } : null
+    if (
+      !option ||
+      (custom && (option.intent === 'allow_always' || option.intent === 'reject_always'))
+    ) {
+      return null
+    }
+    return { kind: 'approval' as const, fields: { ...target, optionId: option.id } }
   }
   const question = buttonQuestion(item)
   const option = question?.options.find((_, index) => optionWireId(index) === optionId)

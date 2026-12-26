@@ -352,4 +352,43 @@ describe('self-hosted Slack approval commands', () => {
       expect.objectContaining({ optionId: 'allow', expectedRevision: 4 })
     )
   })
+
+  it.each([
+    ['accept', { outcome: 'accepted' }],
+    ['decline', { outcome: 'accepted' }],
+    ['cancel', { outcome: 'accepted' }],
+    ['acceptForSession', { outcome: 'refused', reason: 'option_not_offered' }],
+    ['always-deny', { outcome: 'refused', reason: 'option_not_offered' }]
+  ])('enforces the self-hosted Slack answer policy for %s', async (optionId, expected) => {
+    const body = codexApprovalItem({
+      method: codexMethod,
+      params: {
+        ...codexFrames.untrusted,
+        availableDecisions: ['accept', 'decline', 'cancel', 'acceptForSession']
+      },
+      detail: null
+    })
+    const { chat, respondToPrompt } = approvalChat({
+      ...body,
+      options: [
+        ...body.options,
+        { id: 'always-deny', label: 'Always deny', intent: 'reject_always' }
+      ]
+    })
+    const answer = { promptId: 'prompt-1', signal: new AbortController().signal }
+    expect(await answerChatPrompt(chat, link, { ...answer, optionId: `3:${optionId}` })).toEqual(
+      expected
+    )
+    if (expected.outcome === 'refused') {
+      expect(respondToPrompt).not.toHaveBeenCalled()
+    }
+    custom.enabled = false
+    try {
+      expect(await answerChatPrompt(chat, link, { ...answer, optionId })).toEqual({
+        outcome: 'accepted'
+      })
+    } finally {
+      custom.enabled = true
+    }
+  })
 })

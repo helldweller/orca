@@ -47,6 +47,7 @@ export function useConnectorServer(hostId: ExecutionHostId) {
           if (live && error instanceof RuntimeRpcCallError && error.code === 'method_not_found') {
             setState('unsupported')
           }
+          return undefined
         }
       )
     }

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { onBotsChanged } from '@/lib/bots-changed-window-event'
 import { botHostTarget } from '@/lib/bot-hosts'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
@@ -14,42 +14,109 @@ export type ConnectorServerDraft = { url: string; token?: string }
 /** `null` until the host answers; `unsupported` from an Orca without this setting. */
 export function useConnectorServer(hostId: ExecutionHostId) {
   const [state, setState] = useState<ConnectorServerState | 'unsupported' | null>(null)
+  const [checkedOnSave, setCheckedOnSave] = useState(false)
+  const [checkingSaved, setCheckingSaved] = useState(true)
+  const saveRevision = useRef(0)
+  const invalidateCheck = useCallback(() => ++saveRevision.current, [])
+  const checkSaved = useCallback(
+    async (saved: ConnectorServerState | undefined, revision: number): Promise<void> => {
+      if (saved?.enabled && saved.hasToken && !saved.error) {
+        setCheckingSaved(true)
+        const checked = await callRuntimeRpc<ConnectorServerState>(
+          botHostTarget(hostId),
+          'bots.connectorServer.get',
+          { checkSaved: true }
+        ).catch(() => undefined)
+        const checkResult = checked?.checkResult
+        if (revision === saveRevision.current && checkResult) {
+          setState((previous) =>
+            previous &&
+            previous !== 'unsupported' &&
+            previous.enabled &&
+            previous.url === saved.url &&
+            previous.restartNeeded === saved.restartNeeded &&
+            (previous.restartNeeded || !previous.running?.connected)
+              ? { ...previous, checkResult }
+              : previous
+          )
+        }
+      }
+      if (revision === saveRevision.current) {
+        setCheckingSaved(false)
+      }
+    },
+    [hostId]
+  )
   useEffect(() => {
     let live = true
-    const read = (): void =>
-      void callRuntimeRpc<ConnectorServerState>(
+    const read = (): Promise<ConnectorServerState | undefined> => {
+      const revision = saveRevision.current
+      return callRuntimeRpc<ConnectorServerState>(
         botHostTarget(hostId),
         'bots.connectorServer.get',
         null
       ).then(
-        (answer) => live && setState(answer),
+        (answer) => {
+          if (!live || revision !== saveRevision.current) {
+            return
+          }
+          setState((previous) =>
+            answer.enabled &&
+            (answer.restartNeeded || !answer.running?.connected) &&
+            previous &&
+            previous !== 'unsupported' &&
+            previous.url === answer.url &&
+            previous.restartNeeded === answer.restartNeeded &&
+            previous.checkResult
+              ? { ...answer, checkResult: previous.checkResult }
+              : answer
+          )
+          return answer
+        },
         (error: unknown) => {
-          if (live && error instanceof RuntimeRpcCallError && error.code === 'method_not_found') {
+          if (
+            live &&
+            revision === saveRevision.current &&
+            error instanceof RuntimeRpcCallError &&
+            error.code === 'method_not_found'
+          ) {
             setState('unsupported')
           }
+          return undefined
         }
       )
-    read()
-    // The link going up or down is a bots change.
-    const stop = onBotsChanged(read, hostId, { kinds: ['settings'] })
+    }
+    const revision = saveRevision.current
+    void read().then((saved) => {
+      if (revision === saveRevision.current) {
+        void checkSaved(saved, revision)
+      }
+    })
+    const stop = onBotsChanged(() => void read(), hostId, { kinds: ['settings'] })
     return () => {
       live = false
+      invalidateCheck()
       stop()
     }
-  }, [hostId])
+  }, [checkSaved, hostId, invalidateCheck])
   const save = useCallback(
     async (next: ConnectorServerDraft & { enabled: boolean }): Promise<void> => {
-      setState(
-        await callRuntimeRpc<ConnectorServerState>(
-          botHostTarget(hostId),
-          'bots.connectorServer.save',
-          next
-        )
+      const revision = invalidateCheck()
+      setCheckingSaved(false)
+      const answer = await callRuntimeRpc<ConnectorServerState>(
+        botHostTarget(hostId),
+        'bots.connectorServer.save',
+        next
       )
+      if (revision === saveRevision.current) {
+        setState(answer)
+        setCheckedOnSave(true)
+        void checkSaved(answer, revision)
+      }
     },
-    [hostId]
+    [checkSaved, hostId, invalidateCheck]
   )
-  return { state, save }
+  return { state, save, checkedOnSave, checkingSaved }
 }
 
 /** Runs on the bots' own computer, whose network the connector uses. */

@@ -13,6 +13,9 @@ export const ConnectorServerCheck = lazyZodSchema(() =>
 export const ConnectorServerSave = lazyZodSchema(() =>
   ConnectorServerCheck.extend({ enabled: z.boolean() })
 )
+export const ConnectorServerGet = lazyZodSchema(() =>
+  z.object({ checkSaved: z.literal(true).optional() })
+)
 
 export type ConnectorServerCheckResult =
   | 'ok'
@@ -32,6 +35,8 @@ export type ConnectorServerState = {
   error?: string
   /** Orca still runs on the settings it started with. */
   restartNeeded: boolean
+  /** Present when the caller asked to check the saved settings or saved enabled settings. */
+  checkResult?: ConnectorServerCheckResult
   /** Absent while Orca runs on Orca Cloud. `connected`: the server has this host's hello. */
   running?: { status: ConnectorCloudStatus; message?: string; connected: boolean }
 }

@@ -322,14 +322,67 @@ describe('checking and changing it', () => {
 })
 
 describe('bots.connectorServer', () => {
-  it('keeps the token out of answers, logs and the file, and refuses an agent', async () => {
-    const logged = captureLogs()
-    const dispatcher = new RpcDispatcher({
+  const dispatcher = () =>
+    new RpcDispatcher({
       runtime: new OrcaRuntimeService(),
       methods: BOT_CONNECTOR_SERVER_METHODS
     })
+
+  it('can check saved credentials after restart without a bot or a connector connection', async () => {
+    await saveCustomConnectorServer({ enabled: true, url: OWN, token: OWN_TOKEN })
+    await loadCustomConnectorServer()
+    refusesToken = true
+    const rpc = dispatcher()
+    const call = (params?: unknown, caller: 'desktop' | 'local-cli' = 'desktop') =>
+      rpc.dispatch(
+        { id: '1', authToken: 't', method: 'bots.connectorServer.get', params },
+        { caller: { kind: caller } }
+      )
+
+    await expect(call()).resolves.toMatchObject({
+      ok: true,
+      result: { enabled: true, restartNeeded: false }
+    })
+    await expect(call({ checkSaved: true }, 'local-cli')).resolves.toMatchObject({ ok: false })
+    expect(requests).toEqual([])
+
+    await expect(call({ checkSaved: true })).resolves.toMatchObject({
+      ok: true,
+      result: { checkResult: 'token-refused' }
+    })
+    expect(requests).toEqual([
+      { url: `${OWN}/v1/connector/access-requests`, token: `Bearer ${OWN_TOKEN}` }
+    ])
+  })
+
+  it('saves a token without contacting the server and checks it on request', async () => {
+    await loadCustomConnectorServer()
+    refusesToken = true
+    const rpc = dispatcher()
+    const call = (method: string, params: unknown) =>
+      rpc.dispatch({ id: '1', authToken: 't', method, params }, { caller: { kind: 'desktop' } })
+
+    await expect(
+      call('bots.connectorServer.save', { enabled: true, url: OWN, token: OWN_TOKEN })
+    ).resolves.toMatchObject({
+      ok: true,
+      result: { enabled: true, hasToken: true, restartNeeded: true }
+    })
+    expect(requests).toEqual([])
+    await expect(call('bots.connectorServer.get', { checkSaved: true })).resolves.toMatchObject({
+      ok: true,
+      result: { checkResult: 'token-refused' }
+    })
+    expect(requests).toEqual([
+      { url: `${OWN}/v1/connector/access-requests`, token: `Bearer ${OWN_TOKEN}` }
+    ])
+  })
+
+  it('keeps the token out of answers, logs and the file, and refuses an agent', async () => {
+    const logged = captureLogs()
+    const rpc = dispatcher()
     const call = (method: string, params: unknown, caller: 'desktop' | 'local-cli') =>
-      dispatcher.dispatch({ id: '1', authToken: 't', method, params }, { caller: { kind: caller } })
+      rpc.dispatch({ id: '1', authToken: 't', method, params }, { caller: { kind: caller } })
     const save = { enabled: true, url: OWN, token: OWN_TOKEN }
 
     expect(await call('bots.connectorServer.save', save, 'local-cli')).toMatchObject({ ok: false })

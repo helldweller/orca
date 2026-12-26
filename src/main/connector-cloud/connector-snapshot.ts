@@ -23,7 +23,10 @@ export const wirePrompt = (prompt: ConnectorPrompt): ConnectorPrompt => {
     : {
         ...prompt,
         promptId,
-        options: prompt.options.map((option) => ({ ...option, id: connectorWireId(option.id) }))
+        options: prompt.options.map((option: (typeof prompt.options)[number]) => {
+          const { own: _own, ...wire } = option
+          return { ...wire, id: connectorWireId(wire.id) }
+        })
       }
 }
 

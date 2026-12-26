@@ -8,20 +8,22 @@ Orca bots get Slack messages through Orca Cloud, whose connector service isn't i
 
 - Settings › Bots has a switch, address and token for your own connector server. Changes apply after you restart Orca.
 - While the switch is on, Orca never falls back to Orca Cloud: if your server fails, you see an error.
+- Slack's Allow once, Reject and Stop buttons require a build of this fork.
 - In-app updates are always off: they would install regular Orca. Connecting over SSH doesn't update the Orca server there.
 
 **What you give up**
 
 - orca-connector handles only Slack. With the switch on, Orca's GitHub, Linear, Discord and webhook connectors don't work, nor does anything that needs an Orca account, such as phone access through it.
+- While the switch is on, Orca notifications from that computer won't reach your phone, including when you connect directly.
 - New Orca releases arrive late, after I merge them.
 - The connector protocol is internal to Orca and can change.
 
 With the switch off, packaged builds use Orca Cloud as usual. Development builds need their own Orca Cloud settings.
 
-Early version, based on Orca v1.4.322. No builds yet: [build from source](docs/development.md). Download links below are for regular Orca. All changes:
+Early version, based on Orca v1.4.323. No builds yet: [build from source](docs/development.md). Download links below are for regular Orca. All changes:
 
 ```sh
-git fetch https://github.com/stablyai/orca tag v1.4.322 && git diff v1.4.322 origin/self-hosted-connectors
+git fetch https://github.com/stablyai/orca tag v1.4.323 && git diff v1.4.323 origin/self-hosted-connectors
 ```
 
 ---
@@ -121,7 +123,7 @@ Pair a Remote Orca Server, work on any SSH host, or give a worktree its own clou
 
 Pair Orca with the mobile app to get pinged when an agent needs you, reply in chat, and keep work moving on any of your machines when you are away from your desk.
 
-[iOS App Store](https://apps.apple.com/us/app/orca-ide/id6766130217) · [Google Play](https://play.google.com/store/apps/details?id=dev.orca.app) · [Android APK 0.0.82](https://github.com/stablyai/orca/releases/download/android-v0.0.82/app-release.apk) · [Docs →](https://orca.dev/docs/mobile)
+[iOS App Store](https://apps.apple.com/us/app/orca-ide/id6766130217) · [Google Play](https://play.google.com/store/apps/details?id=dev.orca.app) · [Android APK 0.0.83](https://github.com/stablyai/orca/releases/download/android-v0.0.83/app-release.apk) · [Docs →](https://orca.dev/docs/mobile)
 
 </td>
 <td width="50%">
@@ -331,7 +333,7 @@ yay -S stably-orca-bin
 Pair with your desktop app to monitor and steer your agents from your phone.
 
 - **iOS:** [Download on the App Store](https://apps.apple.com/us/app/orca-ide/id6766130217)
-- **Android:** [Google Play](https://play.google.com/store/apps/details?id=dev.orca.app) · [Download APK 0.0.82](https://github.com/stablyai/orca/releases/download/android-v0.0.82/app-release.apk) · [Install guide](https://orca.dev/docs/android-apk)
+- **Android:** [Google Play](https://play.google.com/store/apps/details?id=dev.orca.app) · [Download APK 0.0.83](https://github.com/stablyai/orca/releases/download/android-v0.0.83/app-release.apk) · [Install guide](https://orca.dev/docs/android-apk)
 
 ---
 

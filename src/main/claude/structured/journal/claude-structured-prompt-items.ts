@@ -14,8 +14,8 @@ import { askOptionPreview } from '../../../../shared/native-chat/input/questions
 import { boundJournalPromptBody } from '../../../native-chat/agent-session-journal/item-lifecycle/journal-prompt-body-bounds'
 import { shellApprovalCommand } from '../../../native-chat/agent-session-journal/item-lifecycle/journal-approval-command'
 import { claudeRecord, claudeText } from './claude-structured-item-translation'
-import { encodeClaudeQuestionOptionId } from './claude-structured-prompt-replies'
 import type { ClaudePendingPrompt } from '../permissions/claude-prompt-registry'
+import { encodeQuestionOptionId } from '../../../../shared/agent-session/requests/prompts/question-option-id'
 
 const APPROVAL_OPTIONS: readonly AgentJournalPromptOption[] = [
   { id: 'allow', label: 'Allow', intent: 'allow_once' },
@@ -98,7 +98,7 @@ function questionOptions(
     return label
       ? [
           {
-            id: encodeClaudeQuestionOptionId(questionAddress, `choice-${index + 1}`),
+            id: encodeQuestionOptionId(questionAddress, `choice-${index + 1}`),
             label,
             ...(description ? { description } : {}),
             ...(preview ? { preview } : {})

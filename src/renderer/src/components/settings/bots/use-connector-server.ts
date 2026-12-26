@@ -17,18 +17,17 @@ export function useConnectorServer(hostId: ExecutionHostId) {
   const [checkedOnSave, setCheckedOnSave] = useState(false)
   const [checkingSaved, setCheckingSaved] = useState(true)
   const saveRevision = useRef(0)
+  const invalidateCheck = useCallback(() => ++saveRevision.current, [])
   const checkSaved = useCallback(
     async (saved: ConnectorServerState | undefined, revision: number): Promise<void> => {
-      try {
-        if (!saved?.enabled || !saved.hasToken || saved.error) {
-          return
-        }
+      if (saved?.enabled && saved.hasToken && !saved.error) {
         setCheckingSaved(true)
-        const { checkResult } = await callRuntimeRpc<ConnectorServerState>(
+        const checked = await callRuntimeRpc<ConnectorServerState>(
           botHostTarget(hostId),
           'bots.connectorServer.get',
           { checkSaved: true }
-        )
+        ).catch(() => undefined)
+        const checkResult = checked?.checkResult
         if (revision === saveRevision.current && checkResult) {
           setState((previous) =>
             previous &&
@@ -41,12 +40,9 @@ export function useConnectorServer(hostId: ExecutionHostId) {
               : previous
           )
         }
-      } catch {
-        // The running status is still available if the optional check fails.
-      } finally {
-        if (revision === saveRevision.current) {
-          setCheckingSaved(false)
-        }
+      }
+      if (revision === saveRevision.current) {
+        setCheckingSaved(false)
       }
     },
     [hostId]
@@ -99,13 +95,13 @@ export function useConnectorServer(hostId: ExecutionHostId) {
     const stop = onBotsChanged(() => void read(), hostId, { kinds: ['settings'] })
     return () => {
       live = false
-      ++saveRevision.current
+      invalidateCheck()
       stop()
     }
-  }, [checkSaved, hostId])
+  }, [checkSaved, hostId, invalidateCheck])
   const save = useCallback(
     async (next: ConnectorServerDraft & { enabled: boolean }): Promise<void> => {
-      const revision = ++saveRevision.current
+      const revision = invalidateCheck()
       setCheckingSaved(false)
       const answer = await callRuntimeRpc<ConnectorServerState>(
         botHostTarget(hostId),
@@ -118,7 +114,7 @@ export function useConnectorServer(hostId: ExecutionHostId) {
         void checkSaved(answer, revision)
       }
     },
-    [checkSaved, hostId]
+    [checkSaved, hostId, invalidateCheck]
   )
   return { state, save, checkedOnSave, checkingSaved }
 }

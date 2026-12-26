@@ -1,6 +1,13 @@
 import type { AgentJournalPromptIntent } from '../../agent-session/journal/agent-session-journal-types'
+import type { NativeChatApprovalOwnOption } from '../../native-chat/input/approvals/native-chat-approval-journal-copy'
 
-export type PendingPromptOption = { id: string; label: string; description?: string }
+export type PendingPromptOption = {
+  id: string
+  label: string
+  description?: string
+  /** Set when Orca worded the label, not the agent. For apps this host draws; never sent to the cloud. */
+  own?: NativeChatApprovalOwnOption
+}
 
 /** Remote-answerable prompts; treat unknown future kinds as unsupported. */
 export type PendingPrompt =

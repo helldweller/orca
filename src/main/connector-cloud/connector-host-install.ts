@@ -9,9 +9,15 @@ import { getGoogleConnect, onGoogleAccountWritten } from '../google/google-conne
 import type { ConnectorRuntimeKind } from './connector-machine'
 import { connectorAccount, connectorAccountCloudCall } from './connector-token-mint'
 import { customConnectorServer } from './custom-connector-server'
-import { botAccessHost } from '../bots/bot-access-host'
-import { botAccessSeenFile, createBotAccessRequestWatch } from '../bots/bot-access-request-watch'
-import { notifyBotCouldNotFinish, runtimeBotOwnerNotice } from '../bots/bot-could-not-finish'
+import { botAccessHost } from '../bots/access/bot-access-host'
+import {
+  botAccessSeenFile,
+  createBotAccessRequestWatch
+} from '../bots/access/bot-access-request-watch'
+import {
+  notifyBotCouldNotFinish,
+  runtimeBotOwnerNotice
+} from '../bots/automations/bot-could-not-finish'
 import { WebhookHostService } from '../webhooks/webhook-host-service'
 import { installComposioUpkeep } from '../runtime/rpc/methods/bots-composio-upkeep'
 import { getOrcaCloudAuthConfig } from '../orca-profiles/cloud-auth/profile-cloud-auth-config'

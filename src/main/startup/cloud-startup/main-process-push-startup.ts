@@ -1,10 +1,15 @@
 import { getOrcaPushGatewayUrl } from '../../orca-profiles/cloud-auth/profile-cloud-auth-config'
+import { customConnectorServer } from '../../connector-cloud/custom-connector-server'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { OrcaRuntimeRpcServer } from '../../runtime/rpc/server/runtime-rpc'
 import { mainProcessState as state } from '../main-process-state'
+import { errorMessage } from '../../../shared/errors/error-message'
 
 // Push authenticates by host keypair, so accountless hosts must register phones too; shared startup state supplies the runtime in both modes.
 export function startDesktopPushService(runtimeRpc: OrcaRuntimeRpcServer): void {
+  if (customConnectorServer()) {
+    return
+  }
   const runtime: OrcaRuntimeService | null = state.core.runtime
   if (!runtime) {
     console.warn('[push] Background push startup skipped: runtime not started')
@@ -28,9 +33,6 @@ export function startDesktopPushService(runtimeRpc: OrcaRuntimeRpcServer): void 
       state.core.desktopPushService = pushService
     })
     .catch((error) => {
-      console.warn(
-        '[push] Background push startup unavailable:',
-        error instanceof Error ? error.message : String(error)
-      )
+      console.warn('[push] Background push startup unavailable:', errorMessage(error))
     })
 }

@@ -11,6 +11,7 @@ import {
 } from '../../shared/connectors/connector-cloud-contract'
 import { readAgentJournalTurn } from '../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import { agentSessionPromptQuestions } from '../../shared/agent-session/requests/prompts/agent-session-question-answer'
+import { approvalJournalOwnOption } from '../../shared/native-chat/input/approvals/native-chat-approval-journal-copy'
 import {
   formatConnectorApprovalSummary,
   formatExplainedApprovalSummary
@@ -28,7 +29,8 @@ import {
   envelope,
   type ConversationChat,
   type ConversationChatHost,
-  currentChat
+  currentChat,
+  liveLinkAgent
 } from './external-conversation-chat'
 import { refused, type Delivery } from './external-conversation-types'
 import { connectorWireId } from './external-conversation-wire-id'
@@ -93,6 +95,9 @@ function questionText(item: AgentJournalRenderItem): string | undefined {
   return result || undefined
 }
 
+// Orca words these agents' approval options itself; any other agent words its own, even as "Allow".
+const ORCA_WORDED_AGENTS = new Set(['claude', 'codex', 'pi'])
+
 // Options travel by position: a journal option id can be longer than the wire's ids allow.
 const optionWireId = (index: number): string => String(index + 1)
 
@@ -148,6 +153,10 @@ export function pendingChatPrompt(
         : {})
     }
   }
+  const agent = liveLinkAgent(
+    (sessionId) => chat?.deps?.store?.getConversation(sessionId)?.provider,
+    link
+  )
   const custom = customSlackApprovals(link)
   const summary = custom
     ? formatExplainedApprovalSummary(body, tool)
@@ -167,12 +176,17 @@ export function pendingChatPrompt(
           ...(body.executionCwd ? { cwd: body.executionCwd } : {})
         }
       : {}),
-    options: body.options.map(({ id, label, description, intent }) => ({
-      id: custom ? approvalOptionId(id, item.revision) : id,
-      label,
-      ...(description ? { description } : {}),
-      ...(custom && intent ? { intent } : {})
-    }))
+    options: body.options.map((option) => {
+      const { id, label, description, intent } = option
+      const own = ORCA_WORDED_AGENTS.has(agent) ? approvalJournalOwnOption(option) : undefined
+      return {
+        id: custom ? approvalOptionId(id, item.revision) : id,
+        label,
+        ...(description ? { description } : {}),
+        ...(own ? { own } : {}),
+        ...(custom && intent ? { intent } : {})
+      }
+    })
   }
 }
 

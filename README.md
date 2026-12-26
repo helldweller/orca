@@ -18,10 +18,10 @@ Orca bots get Slack messages through Orca Cloud, whose connector service isn't i
 
 With the switch off, packaged builds use Orca Cloud as usual. Development builds need their own Orca Cloud settings.
 
-Early version, based on Orca v1.4.322. No builds yet: [build from source](docs/development.md). Download links below are for regular Orca. All changes:
+Early version, based on Orca v1.4.323. No builds yet: [build from source](docs/development.md). Download links below are for regular Orca. All changes:
 
 ```sh
-git fetch https://github.com/stablyai/orca tag v1.4.322 && git diff v1.4.322 origin/self-hosted-connectors
+git fetch https://github.com/stablyai/orca tag v1.4.323 && git diff v1.4.323 origin/self-hosted-connectors
 ```
 
 ---
@@ -121,7 +121,7 @@ Pair a Remote Orca Server, work on any SSH host, or give a worktree its own clou
 
 Pair Orca with the mobile app to get pinged when an agent needs you, reply in chat, and keep work moving on any of your machines when you are away from your desk.
 
-[iOS App Store](https://apps.apple.com/us/app/orca-ide/id6766130217) · [Google Play](https://play.google.com/store/apps/details?id=dev.orca.app) · [Android APK 0.0.82](https://github.com/stablyai/orca/releases/download/android-v0.0.82/app-release.apk) · [Docs →](https://orca.dev/docs/mobile)
+[iOS App Store](https://apps.apple.com/us/app/orca-ide/id6766130217) · [Google Play](https://play.google.com/store/apps/details?id=dev.orca.app) · [Android APK 0.0.83](https://github.com/stablyai/orca/releases/download/android-v0.0.83/app-release.apk) · [Docs →](https://orca.dev/docs/mobile)
 
 </td>
 <td width="50%">
@@ -331,7 +331,7 @@ yay -S stably-orca-bin
 Pair with your desktop app to monitor and steer your agents from your phone.
 
 - **iOS:** [Download on the App Store](https://apps.apple.com/us/app/orca-ide/id6766130217)
-- **Android:** [Google Play](https://play.google.com/store/apps/details?id=dev.orca.app) · [Download APK 0.0.82](https://github.com/stablyai/orca/releases/download/android-v0.0.82/app-release.apk) · [Install guide](https://orca.dev/docs/android-apk)
+- **Android:** [Google Play](https://play.google.com/store/apps/details?id=dev.orca.app) · [Download APK 0.0.83](https://github.com/stablyai/orca/releases/download/android-v0.0.83/app-release.apk) · [Install guide](https://orca.dev/docs/android-apk)
 
 ---
 

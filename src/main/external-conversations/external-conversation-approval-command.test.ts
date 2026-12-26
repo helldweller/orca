@@ -140,7 +140,7 @@ describe('self-hosted Slack approval commands', () => {
     expect(v1.detail).toBeNull()
     expect(approval(v1).command).toBe('printf "TOOL-OK\\n"')
     expect(approval(openCodePermission('opencode-v1-tool', true))).not.toHaveProperty('command')
-    expect(approval(openCodePermission('opencode-v2-tool'))).not.toHaveProperty('command')
+    expect(approval(openCodePermission('opencode-v2-reopen'))).not.toHaveProperty('command')
     expect(approval(openCodePermission('opencode-v1-deny'))).not.toHaveProperty('command')
   })
 
@@ -152,8 +152,8 @@ describe('self-hosted Slack approval commands', () => {
       cwd: '/tmp/work'
     })
     expect(plain.options).toEqual([
-      { id: '3:accept', label: 'Allow', intent: 'allow_once' },
-      { id: '3:cancel', label: 'Stop' }
+      { id: '3:accept', label: 'Allow', intent: 'allow_once', own: 'allow' },
+      { id: '3:cancel', label: 'Stop', own: 'stop' }
     ])
     const elsewhere = codexApproval(codexFrames.escalatedInFolder)
     expect(elsewhere).toMatchObject({ command: "/bin/bash -lc 'rm -rf build'", cwd: '/tmp' })
@@ -275,6 +275,9 @@ describe('self-hosted Slack approval commands', () => {
       }
     })
     expect(snapshot.conversations[0]?.prompt).toEqual(event?.kind === 'prompt' && event.prompt)
+    expect(
+      event?.kind === 'prompt' && event.prompt.kind === 'approval' && event.prompt.options[0]
+    ).not.toHaveProperty('own')
 
     const local = pendingChatPrompt(chat, { ...link, source: 'telegram' })
     expect(local).not.toHaveProperty('command')
@@ -291,7 +294,7 @@ describe('self-hosted Slack approval commands', () => {
       expect(codex.summary).toBe("/bin/bash -lc 'rm -rf build'")
       expect(codex.tool).toBe('Run a command?')
       expect(codex).not.toHaveProperty('cwd')
-      expect(cloud.options[0]).toEqual({ id: 'allow', label: 'Allow' })
+      expect(cloud.options[0]).toEqual({ id: 'allow', label: 'Allow', own: 'allow' })
     } finally {
       custom.enabled = true
     }

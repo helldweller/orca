@@ -1,5 +1,5 @@
-import { isRecord } from '../../../../shared/validation/record'
-import { MAX_TOOL_DETAIL_LENGTH } from '../../../../shared/native-chat/tools/native-chat-tool-summary'
+import { isRecord } from '#shared/validation/record'
+import { MAX_TOOL_DETAIL_LENGTH } from '#shared/native-chat/tools/native-chat-tool-summary'
 import { boundJournalPromptText } from './journal-prompt-body-bounds'
 
 export function completeApprovalCommand(value: unknown): string | undefined {

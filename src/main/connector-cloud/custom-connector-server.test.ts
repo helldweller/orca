@@ -7,8 +7,8 @@ import { join } from 'node:path'
 import { inspect } from 'node:util'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
-import { setAppEnvironment } from '../../shared/app-lifecycle/app-environment'
-import { setSecretStore } from '../../shared/secure-storage/secret-store'
+import { setAppEnvironment } from '#shared/app-lifecycle/app-environment'
+import { setSecretStore } from '#shared/secure-storage/secret-store'
 import { setMainHttpClient } from '../network/http-client'
 import { initializeTeamCapabilities } from '../orca-profiles/cloud-auth/initialize-team-capabilities'
 import { getOrcaCloudAuthConfig } from '../orca-profiles/cloud-auth/profile-cloud-auth-config'
@@ -17,13 +17,14 @@ import { signInCloudSession } from '../orca-profiles/cloud-session/profile-cloud
 import { ensureActiveOrcaProfile } from '../orca-profiles/profile-index-store'
 import { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { RpcDispatcher } from '../runtime/rpc/dispatcher'
-import { BOT_CONNECTOR_SERVER_METHODS } from '../runtime/rpc/methods/bots-connector-server'
+import { BOT_CONNECTOR_SERVER_METHODS } from '../runtime/rpc/methods/bots/connectors/connector-server'
 import { createConnectorCloud } from './connector-cloud-install'
 import { ConnectorTurnEvents } from './connector-turn-events'
 import {
   checkCustomConnectorServer,
   customConnectorListFacts,
   customConnectorServerState,
+  ensureCustomConnectorServerLoaded,
   loadCustomConnectorServer,
   saveCustomConnectorServer
 } from './custom-connector-server'
@@ -159,7 +160,11 @@ describe('turned on', () => {
     await saveCustomConnectorServer({ enabled: true, url: OWN, token: OWN_TOKEN })
     expect(getOrcaCloudAuthConfig({}, true, false).configured).toBe(true)
 
-    await initializeTeamCapabilities(home.dir, ensureActiveOrcaProfile(home.dir).profile)
+    await initializeTeamCapabilities(
+      home.dir,
+      ensureActiveOrcaProfile(home.dir).profile,
+      ensureCustomConnectorServerLoaded
+    )
 
     expect(getOrcaCloudAuthConfig({}, true, false)).toEqual({
       configured: false,

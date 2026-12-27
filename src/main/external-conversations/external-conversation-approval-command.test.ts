@@ -1,8 +1,8 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it, vi } from 'vitest'
-import type { AgentJournalApprovalItem } from '../../shared/agent-session/journal/agent-session-journal-types'
-import { CONNECTOR_PROMPT_LIMITS } from '../../shared/connectors/connector-cloud-contract'
-import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
+import type { AgentJournalApprovalItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import { CONNECTOR_PROMPT_LIMITS } from '#shared/connectors/connector-cloud-contract'
+import type { ExternalConversationLink } from '#shared/connectors/external-conversation-link'
 import { acpPermissionPresentation } from '../acp/requests/acp-timeline-requests'
 import { AcpTimelineTranslator } from '../acp/timeline/acp-timeline-translator'
 import codexApprovals from '../codex/__fixtures__/codex-command-approval-frames.json'
@@ -60,7 +60,7 @@ function approvalChat(body: AgentJournalApprovalItem, revision = 3) {
     deps: { store: { getConversation: () => ({ currentFence: 1 }) } },
     currentWork: async () => ({ actionablePrompts: () => [item] }),
     publishedWork: () => ({ actionablePrompts: [item] }),
-    respondToPrompt
+    mutations: { respondToPrompt }
   } as unknown as ConversationChat
   return { chat, respondToPrompt }
 }

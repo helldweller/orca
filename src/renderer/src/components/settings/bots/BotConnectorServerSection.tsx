@@ -1,7 +1,7 @@
 // The owner's own connector server for one computer's bots, instead of Orca Cloud's: a switch, its
 // address and token, a check run from that computer, and what the link is doing.
 import React, { useId, useState } from 'react'
-import { botErrorMessage } from '@/components/bots/bot-presentation'
+import { botErrorMessage } from '@/components/bots/core/bot-presentation'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -12,7 +12,7 @@ import { cn } from '@/lib/class-names'
 import type {
   ConnectorServerCheckResult,
   ConnectorServerState
-} from '../../../../../shared/rpc-contract/bots-connector-server-params'
+} from '#shared/rpc-contract/bots-connector-server-params'
 import { SettingsSubsectionHeader } from '../form-controls/SettingsFormControls'
 import { SETTINGS_GROUP_BLOCK_CLASS } from '../section-layout/SettingsGroup'
 import type { BotSettingsComputer } from './bot-settings-computers'

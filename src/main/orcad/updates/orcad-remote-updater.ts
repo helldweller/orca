@@ -12,7 +12,6 @@ import {
 import { orcadUpdateNoticePath } from '../../../shared/remote-runtime/serve-supervisor/orcad-supervised-update-handoff'
 import { normalizeTagToVersion } from '../../../shared/updater/release-channel'
 import type { UpdateStatus } from '../../../shared/updater/update-status-types'
-import { configureRemoteServerUpdater } from '../../runtime/hosts/management/remote-server-updater'
 import { getRemoteHostPlatform } from '../../ssh/remote-host/ssh-remote-platform'
 import {
   resolveOrcadReleaseTarget,
@@ -44,9 +43,6 @@ import {
   watchOrcadEmergencyFloor
 } from './orcad-update-team-policy'
 
-export type { OrcadRemoteUpdaterController } from './orcad-remote-updater-eligibility'
-
-const ADVERTISES_CAPABILITY = true
 const INSTALL_SHUTDOWN_DELAY_MS = 150
 const SUPPORT: RemoteServerUpdateSupport = {
   installMode: 'supervised-headless-serve',
@@ -86,7 +82,7 @@ export async function createOrcadRemoteUpdaterController(
       runtimeId,
       support: orcadRemoteUpdateSupport(appVersion, SUPPORT),
       status,
-      ...(ADVERTISES_CAPABILITY ? { pinnedVersionSupported: true as const } : {})
+      pinnedVersionSupported: true
     }
   }
 
@@ -307,15 +303,4 @@ export async function createOrcadRemoteUpdaterController(
       await Promise.all([operation?.settled, collector.settled()])
     }
   }
-}
-
-/** Startup entry: the caller has already passed the cheap launch gate and the install classification. */
-export async function configureOrcadRemoteUpdater(
-  options: OrcadRemoteUpdaterSetupOptions
-): Promise<void> {
-  configureRemoteServerUpdater(
-    await createOrcadRemoteUpdaterController(options),
-    SUPPORT.installMode,
-    ADVERTISES_CAPABILITY
-  )
 }

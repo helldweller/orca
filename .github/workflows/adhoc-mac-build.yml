@@ -14,6 +14,11 @@ on:
         required: false
         default: '["arm64","x64"]'
         type: string
+      parts:
+        description: 'JSON list of checks'
+        required: false
+        default: '["app","updates"]'
+        type: string
       arm_runner:
         description: 'Runner for arm64'
         required: false
@@ -86,7 +91,7 @@ jobs:
       fail-fast: false
       matrix:
         arch: ${{ fromJSON(inputs.arches) }}
-        part: [app, updates]
+        part: ${{ fromJSON(inputs.parts) }}
     runs-on: ${{ matrix.arch == 'x64' && 'macos-15-intel' || inputs.arm_runner }}
     timeout-minutes: 20
     permissions:

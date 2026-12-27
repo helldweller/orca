@@ -2,7 +2,6 @@
 import { execFileSync, spawn } from 'node:child_process'
 import { appendFileSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
-import { createConnection } from 'node:net'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 
@@ -100,33 +99,11 @@ async function evaluate(expression) {
   return result.result.value
 }
 
-/** The app's own local socket, as its CLI uses it. */
+/** Calls the app from its own window, as Settings does; the local socket counts as an agent, not the owner. */
 async function rpc(method, params) {
-  const metadata = await until('runtime metadata', () => {
-    const file = DATA.map((dir) => join(dir, 'orca-runtime.json')).find(existsSync)
-    const value = file && JSON.parse(readFileSync(file, 'utf8'))
-    return value?.authToken && value
-  })
-  const transport = metadata.transports.find(({ kind }) => kind === 'unix')
-  return new Promise((resolve, reject) => {
-    const socket = createConnection(transport.endpoint)
-    let text = ''
-    setTimeout(() => { socket.destroy(); reject(new Error(`${method} timed out`)) }, 30_000).unref()
-    socket.on('error', reject)
-    socket.on('connect', () => socket.write(`${JSON.stringify({ id: 'check', authToken: metadata.authToken, method, params })}\n`))
-    socket.on('data', (chunk) => {
-      text += chunk
-      const lines = text.split('\n')
-      text = lines.pop()
-      for (const line of lines.filter(Boolean)) {
-        const frame = JSON.parse(line)
-        if (frame.id !== 'check' || !('ok' in frame)) continue
-        socket.destroy()
-        if (frame.ok) resolve(frame.result)
-        else reject(new Error(JSON.stringify(frame.error)))
-      }
-    })
-  })
+  const response = await evaluate(`window.api.runtime.call(${JSON.stringify({ method, params })})`)
+  if (!response.ok) throw new Error(JSON.stringify(response.error))
+  return response.result
 }
 
 const requests = []
@@ -245,11 +222,20 @@ async function askForUpdate(name, download) {
     await sleep(15_000)
     const status = await evaluate('window.api.updater.getStatus()')
     seen.add(`after download(): ${status.state}`)
+    // A chosen build, then what a paired computer or phone asks for.
+    await evaluate(`void window.api.updater.check({ channel: 'stable', targetTag: 'v${version}' })`)
+    await sleep(5000)
+    seen.add(`chosen build: ${(await evaluate('window.api.updater.getStatus()')).state}`)
+    for (const [method, params] of [['updater.check', {}], ['updater.download'], ['updater.install', {}]]) {
+      const answer = await rpc(method, params).then((result) => result?.status?.state ?? JSON.stringify(result), ({ message }) => `refused ${message}`)
+      await sleep(3000)
+      seen.add(`${method}: ${answer}, then ${(await evaluate('window.api.updater.getStatus()')).state}`)
+    }
   }
   await stop()
   return { running, seen: [...seen] }
 }
-const offered = ({ seen }) => seen.some((state) => /available \d|downloading|downloaded/.test(state))
+const offered = ({ seen }) => seen.some((state) => /available \d|(^|: |then )(available|downloading|downloaded)/.test(state))
 
 async function checkUpdates() {
   const same = await askForUpdate('updater', true)

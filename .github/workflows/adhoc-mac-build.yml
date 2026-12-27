@@ -9,6 +9,16 @@ on:
         required: false
         default: ''
         type: string
+      arches:
+        description: 'JSON list of architectures'
+        required: false
+        default: '["arm64","x64"]'
+        type: string
+      arm_runner:
+        description: 'Runner for arm64'
+        required: false
+        default: macos-15
+        type: string
 
 permissions:
   contents: read
@@ -24,10 +34,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { arch: arm64, runner: macos-15 }
-          - { arch: x64, runner: macos-15-intel }
-    runs-on: ${{ matrix.runner }}
+        arch: ${{ fromJSON(inputs.arches) }}
+    runs-on: ${{ matrix.arch == 'x64' && 'macos-15-intel' || inputs.arm_runner }}
     timeout-minutes: 120
     steps:
       - name: Checkout the released commit
@@ -77,9 +85,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        arch: [arm64, x64]
+        arch: ${{ fromJSON(inputs.arches) }}
         part: [app, updates]
-    runs-on: ${{ matrix.arch == 'x64' && 'macos-15-intel' || 'macos-15' }}
+    runs-on: ${{ matrix.arch == 'x64' && 'macos-15-intel' || inputs.arm_runner }}
     timeout-minutes: 20
     permissions:
       contents: read

@@ -20,10 +20,10 @@ Orca bots get Slack messages through Orca Cloud, whose connector service isn't i
 
 With the switch off, packaged builds use Orca Cloud as usual. Development builds need their own Orca Cloud settings.
 
-Early version, based on Orca v1.4.323. No builds yet: [build from source](docs/development.md). Download links below are for regular Orca. All changes:
+Early version, based on Orca v1.4.324. No builds yet: [build from source](docs/development.md). Download links below are for regular Orca. All changes:
 
 ```sh
-git fetch https://github.com/stablyai/orca tag v1.4.323 && git diff v1.4.323 origin/self-hosted-connectors
+git fetch https://github.com/stablyai/orca refs/tags/v1.4.324 && git diff FETCH_HEAD origin/self-hosted-connectors
 ```
 
 ---

@@ -163,7 +163,9 @@ function skippedUpdateHint(
     return { candidateVersion, ...failure, forceable: true }
   }
   const refusal =
-    plan.reason === 'rolled-back'
+    plan.reason === 'rolled-back' ||
+    (plan.reason === 'other-build' &&
+      !refuseOrcadHostDowngrade(record, candidateVersion, appVersion))
       ? orcadUpdateSkipRefusal(plan, record, candidateVersion, appVersion)
       : null
   return refusal

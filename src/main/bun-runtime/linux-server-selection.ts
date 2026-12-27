@@ -91,6 +91,7 @@ export function startLinuxServerSelection(options: {
     })
     return enabled && options.isAdmittedByRollout() ? 'on' : 'off'
   }
-  select = () => selectOnSharedRollout('linux-server')
+  // Fork: the only Bun server to download is stock Orca's, so no policy or setting turns it on.
+  select = () => (selectOnSharedRollout('linux-server') === 'leave' ? 'leave' : 'off')
   selectGuestHelpers = selectOnSharedRollout
 }

@@ -104,10 +104,7 @@ export function createWslHostConnector(options: {
         throw refuseUnknown(distro)
       }
       const launch = await deployAndLaunchWslOrcad(distro, deployOptions)
-      if (
-        launch.outcome === 'ready' &&
-        (deployOptions.intent === 'update' || deployOptions.intent === 'force')
-      ) {
+      if (launch.outcome === 'ready') {
         const id = deployOptions.environmentId ?? defaultWslOrcadEnvironmentId(distro)
         followWslServerSelection(distro, id).catch((error: unknown) =>
           console.warn(`[wsl] The Bun server for ${distro} was not prepared:`, error)

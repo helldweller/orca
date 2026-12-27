@@ -3,7 +3,7 @@ import { stubBots } from '../../../component-fixtures/fixture-bots'
 import type {
   ConnectorServerCheckResult,
   ConnectorServerState
-} from '../../../../../shared/rpc-contract/bots-connector-server-params'
+} from '#shared/rpc-contract/bots-connector-server-params'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { BotConnectorServerSection } from './BotConnectorServerSection'
 

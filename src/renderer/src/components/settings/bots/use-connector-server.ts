@@ -3,11 +3,11 @@ import { onBotsChanged } from '@/lib/bots-changed-window-event'
 import { botHostTarget } from '@/lib/bot-hosts'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type {
   ConnectorServerCheckResult,
   ConnectorServerState
-} from '../../../../../shared/rpc-contract/bots-connector-server-params'
+} from '#shared/rpc-contract/bots-connector-server-params'
 
 export type ConnectorServerDraft = { url: string; token?: string }
 
@@ -22,11 +22,9 @@ export function useConnectorServer(hostId: ExecutionHostId) {
     async (saved: ConnectorServerState | undefined, revision: number): Promise<void> => {
       if (saved?.enabled && saved.hasToken && !saved.error) {
         setCheckingSaved(true)
-        const checked = await callRuntimeRpc<ConnectorServerState>(
-          botHostTarget(hostId),
-          'bots.connectorServer.get',
-          { checkSaved: true }
-        ).catch(() => undefined)
+        const checked = await callRuntimeRpc(botHostTarget(hostId), 'bots.connectorServer.get', {
+          checkSaved: true
+        }).catch(() => undefined)
         const checkResult = checked?.checkResult
         if (revision === saveRevision.current && checkResult) {
           setState((previous) =>
@@ -51,11 +49,7 @@ export function useConnectorServer(hostId: ExecutionHostId) {
     let live = true
     const read = (): Promise<ConnectorServerState | undefined> => {
       const revision = saveRevision.current
-      return callRuntimeRpc<ConnectorServerState>(
-        botHostTarget(hostId),
-        'bots.connectorServer.get',
-        null
-      ).then(
+      return callRuntimeRpc(botHostTarget(hostId), 'bots.connectorServer.get', {}).then(
         (answer) => {
           if (!live || revision !== saveRevision.current) {
             return
@@ -103,11 +97,7 @@ export function useConnectorServer(hostId: ExecutionHostId) {
     async (next: ConnectorServerDraft & { enabled: boolean }): Promise<void> => {
       const revision = invalidateCheck()
       setCheckingSaved(false)
-      const answer = await callRuntimeRpc<ConnectorServerState>(
-        botHostTarget(hostId),
-        'bots.connectorServer.save',
-        next
-      )
+      const answer = await callRuntimeRpc(botHostTarget(hostId), 'bots.connectorServer.save', next)
       if (revision === saveRevision.current) {
         setState(answer)
         setCheckedOnSave(true)
@@ -124,7 +114,7 @@ export async function checkConnectorServer(
   hostId: ExecutionHostId,
   draft: ConnectorServerDraft
 ): Promise<ConnectorServerCheckResult> {
-  const { result } = await callRuntimeRpc<{ result: ConnectorServerCheckResult }>(
+  const { result } = await callRuntimeRpc(
     botHostTarget(hostId),
     'bots.connectorServer.check',
     draft

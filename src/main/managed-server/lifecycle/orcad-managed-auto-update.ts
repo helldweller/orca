@@ -1,22 +1,15 @@
-import {
-  planManagedOrcadAutoUpdate,
-  type ManagedOrcadAutoUpdateSkip
-} from './orcad-managed-update-decision'
-import { OrcadCrashLoopError } from './orcad-managed-crash-loop'
+import type { ManagedOrcadAutoUpdateSkip } from './orcad-managed-update-decision'
 import { materializeOrcadArtifact } from '../../orcad/artifact-slots/orcad-artifact-materializer'
 import {
   OrcadArtifactsUnavailableError,
   OrcadHostUnsupportedError
 } from '../../orcad/diagnostics/orcad-host-unavailable'
-import { findIncompleteManagedOrcadMigration } from './orcad-managed-migration-status'
 import { ORCAD_ACTIVATION_FENCE_BUSY_CODE } from '../activation/orcad-activation-fence-hold'
-import { resolveLinkedOrcadContext } from './orcad-managed-runtime-context'
-import { runManagedOrcadUpdate } from './orcad-runtime-maintenance'
-import { installedFormOfOrcad } from './orcad-bun-deploy'
-import { withManagedOrcadLifecycle } from './orcad-managed-lifecycle'
+import { withReclaimableOrcadFence } from './orcad-managed-wake'
+import type { OrcadSlotOptions } from '../activation/orcad-recovery-slot'
+import { noteOrcadLeavesBun } from '../activation/orcad-runtime-fallback-store'
 import type { OrcadUpdateDeferCode } from '../activation/orcad-update-plan'
 import { readLocalFullVersion } from '../install/remote-versioned-install'
-import { errorMessage } from '../../../shared/errors/error-message'
 
 export type ManagedOrcadAutoUpdateOutcome =
   | { outcome: 'skipped'; reason: ManagedOrcadAutoUpdateSkip }
@@ -44,72 +37,13 @@ export function isWaitingOrcadUpdateDeferral(code: string): boolean {
   return WAITING_CODES.has(code)
 }
 
-export async function autoUpdateManagedOrcadEnvironment(
-  userDataPath: string,
-  args: {
-    environmentId: string
-    appVersion: string
-    /** Read under the lifecycle lock to observe prior overlapping attempts. */
-    failedBefore: () => boolean
-    onUpdating: () => void
-  }
-): Promise<ManagedOrcadAutoUpdateOutcome> {
-  return await withManagedOrcadLifecycle(userDataPath, args.environmentId, async (managed) => {
-    // Restarting during migration would race cutover staging.
-    if (findIncompleteManagedOrcadMigration(userDataPath, managed.environment.id)) {
-      return { outcome: 'skipped', reason: 'migrating' }
-    }
-    const context = await resolveLinkedOrcadContext(managed.environment, managed.deployment)
-    const candidateVersion = await installedFormOfOrcad(
-      context,
-      context.activationRecord,
-      await bundledManagedOrcadVersion(context.serverTarget)
-    )
-    const plan = planManagedOrcadAutoUpdate({
-      record: context.activationRecord,
-      candidateVersion,
-      appVersion: args.appVersion,
-      failedBefore: args.failedBefore()
-    })
-    if (plan.action === 'skip') {
-      return { outcome: 'skipped', reason: plan.reason }
-    }
-    args.onUpdating()
-    let lockedSkip: ManagedOrcadAutoUpdateSkip | null = null
-    try {
-      const result = await runManagedOrcadUpdate(userDataPath, managed, context, {
-        // Another desktop may activate or stop a newer build during upload; recheck under the fence.
-        admitRecord: (record) => {
-          const locked = planManagedOrcadAutoUpdate({
-            record,
-            candidateVersion,
-            appVersion: args.appVersion,
-            failedBefore: false
-          })
-          if (locked.action === 'update') {
-            return null
-          }
-          lockedSkip = locked.reason
-          return `Auto-update skipped under the host fence: ${locked.reason}.`
-        }
-      })
-      if (lockedSkip) {
-        return { outcome: 'skipped', reason: lockedSkip }
-      }
-      if (result.outcome !== 'deferred') {
-        return { outcome: 'updated', activeVersion: result.activeVersion }
-      }
-      return isWaitingOrcadUpdateDeferral(result.code)
-        ? { outcome: 'deferred', code: result.code, reason: result.reason }
-        : { outcome: 'failed', reason: result.reason }
-    } catch (error) {
-      // The host already runs this build; the brake's reason shows on its server status instead.
-      if (error instanceof OrcadCrashLoopError) {
-        return { outcome: 'skipped', reason: 'current' }
-      }
-      return { outcome: 'failed', reason: errorMessage(error) }
-    }
-  })
+/** Best effort: a host that cannot save the mark must still get off Bun. */
+export async function noteLeavesBun(slot: OrcadSlotOptions, bun: string): Promise<void> {
+  await withReclaimableOrcadFence(
+    slot,
+    () => noteOrcadLeavesBun(slot, bun),
+    async () => {}
+  ).catch((error: unknown) => console.warn('[orcad] Could not save the move to Node:', error))
 }
 
 type OrcadTarget = Parameters<typeof materializeOrcadArtifact>[0]

@@ -10,7 +10,7 @@ const electronApp = Object.assign(new EventEmitter(), { getVersion: () => '1.0.0
 
 vi.mock('electron', () => ({ app: electronApp }))
 vi.mock('../../window/app-window-registry', () => ({ mainWindow: () => null }))
-vi.mock('../../startup/diagnostics/startup-diagnostics', () => ({ logStartupMilestone: vi.fn() }))
+vi.mock('../../diagnostics/startup-diagnostics', () => ({ logStartupMilestone: vi.fn() }))
 vi.mock('../../orca-profiles/cloud-auth/active-team-capabilities', () => ({
   getActiveTeamCapabilities: () => undefined,
   onTeamCapabilitiesInvalidated: () => () => {}

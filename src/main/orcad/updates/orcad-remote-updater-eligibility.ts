@@ -1,12 +1,11 @@
 // Cheap install facts only: nothing here may import the archive, staging or updater graph.
-import { access, constants, mkdir, readFile, realpath, rm, stat } from 'node:fs/promises'
+import { access, constants, mkdir, readFile, rm } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
 import type { OrcadTerminalCensus } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
 import {
   ORCAD_REMOTE_DIRNAME,
   orcadPendingActivationPath,
   orcadUpdateNoticePath,
-  parseOrcadServerTarballManifest,
   type OrcadPendingActivationIntent
 } from '../../../shared/remote-runtime/serve-supervisor/orcad-supervised-update-handoff'
 import type {
@@ -26,13 +25,7 @@ import type { downloadAndExtractOrcadRelease } from './orcad-release-archive'
 import type { LinuxServerArch, resolveOrcadReleaseTarget } from './orcad-release-source'
 import type { stageAndPreflightOrcadRelease } from './orcad-remote-updater-staging'
 import type { gcStandaloneOrcadSlots } from './orcad-standalone-slot-gc'
-import { ORCAD_STANDALONE_POSIX_EXECUTABLE } from '../../../shared/remote-runtime/orcad-distribution/orcad-standalone-executable'
 import { setRemoteServerUpdaterUnavailable } from '../../runtime/hosts/management/remote-server-updater'
-import { ORCAD_ACTIVATION_FILENAME } from '../../managed-server/activation/orcad-activation-record'
-import {
-  ORCAD_ACTIVATION_TRANSACTION_DIRNAME,
-  ORCAD_ACTIVATION_TRANSACTION_FILENAME
-} from '../../managed-server/activation/orcad-activation-transaction'
 
 export function asLinuxServerArch(platform: NodeJS.Platform, arch: string): LinuxServerArch | null {
   if (platform !== 'linux') {
@@ -69,58 +62,6 @@ export async function probeOrcadRemoteStoreWritable(
       candidate = parent
     }
   }
-}
-
-/** Every kind but `none` is eligible for supervised updates. */
-export type StandaloneOrcadInstallKind =
-  | 'node-tarball'
-  | 'package-template'
-  | 'activated-slot'
-  | 'standalone-bun'
-  | 'none'
-
-export async function classifyStandaloneOrcadInstall(
-  installRoot: string,
-  userDataPath: string
-): Promise<StandaloneOrcadInstallKind> {
-  const parentDir = dirname(resolve(installRoot))
-  try {
-    const manifest = parseOrcadServerTarballManifest(
-      await readFile(join(parentDir, 'VERSION'), 'utf8')
-    )
-    if (manifest) {
-      await stat(join(parentDir, 'bin', 'orca-ide'))
-      return manifest.runtime === 'standalone-bun' ? 'standalone-bun' : 'node-tarball'
-    }
-  } catch {
-    // Not a base tarball; it may be a slot this profile activated.
-  }
-  const remoteRoot = resolve(join(userDataPath, ORCAD_REMOTE_DIRNAME))
-  // The server resolves its own install root through links; the data root keeps its configured spelling.
-  const real = (path: string): Promise<string> => realpath(path).catch(() => path)
-  // The package's serve unpacks its server to <data>/orcad-artifacts/<target>/<build>.
-  if (
-    (await real(dirname(parentDir))) ===
-    (await real(resolve(join(userDataPath, 'orcad-artifacts'))))
-  ) {
-    return (await stat(join(installRoot, ORCAD_STANDALONE_POSIX_EXECUTABLE)).catch(() => null))
-      ? 'standalone-bun'
-      : 'package-template'
-  }
-  if ((await real(parentDir)) !== (await real(remoteRoot))) {
-    return 'none'
-  }
-  // A first cutover boots the candidate before the activation record is committed.
-  const markers = [
-    join(remoteRoot, ORCAD_ACTIVATION_FILENAME),
-    join(remoteRoot, ORCAD_ACTIVATION_TRANSACTION_DIRNAME, ORCAD_ACTIVATION_TRANSACTION_FILENAME)
-  ]
-  for (const marker of markers) {
-    if (await stat(marker).catch(() => null)) {
-      return 'activated-slot'
-    }
-  }
-  return 'none'
 }
 
 export type OrcadRemoteUpdaterController = {

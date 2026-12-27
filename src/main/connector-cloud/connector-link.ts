@@ -1,4 +1,4 @@
-import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { getOrcaCloudAuthConfig } from '../orca-profiles/cloud-auth/profile-cloud-auth-config'
 import type { ConnectorCloudOptions } from './connector-cloud-options'
 import { resolveConnectorOrigin } from './connector-origin'

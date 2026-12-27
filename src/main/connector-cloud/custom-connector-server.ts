@@ -1,10 +1,10 @@
 // The owner's own connector server instead of Orca Cloud's, encrypted in ~/.orca on the host that runs
 // the bots. Read once before the connector is installed, so a change applies after a restart.
 import { z } from 'zod'
-import { CONNECTOR_PATHS } from '../../shared/connectors/connector-cloud-paths'
-import { cleanCloudServiceOrigin } from '../../shared/network/cloud-service-url'
-import type { ConnectorServerCheckResult } from '../../shared/rpc-contract/bots-connector-server-params'
-import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
+import { CONNECTOR_PATHS } from '#shared/connectors/connector-cloud-paths'
+import { cleanCloudServiceOrigin } from '#shared/network/cloud-service-url'
+import type { ConnectorServerCheckResult } from '#shared/rpc-contract/bots-connector-server-params'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { createEncryptedApiKeyFileStore } from '../credentials/encrypted-api-key-file-store'
 import { cancelUnreadResponseBody } from '../lib/unread-response-body'
 import { mainSessionFetch } from '../network/main-session-fetch'

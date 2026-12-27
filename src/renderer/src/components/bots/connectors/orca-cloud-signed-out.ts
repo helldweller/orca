@@ -4,7 +4,7 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useBotHostConnectorStatus } from '@/lib/bot-catalog'
 import { readBotHostCustomConnector } from '@/lib/bot-catalog-snapshot'
 import { useBotHostCustomConnector } from '@/lib/bot-host-custom-connector'
-import { orcaCloudNeedsSignIn } from '../../../../../shared/bots/host-orca-sign-in'
+import { orcaCloudNeedsSignIn } from '../../../../../shared/bots/hosts/host-orca-sign-in'
 import type { OrcaProfileAuthStatus } from '../../../../../shared/orca-profiles/orca-profiles'
 import {
   LOCAL_EXECUTION_HOST_ID,

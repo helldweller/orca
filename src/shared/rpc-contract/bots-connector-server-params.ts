@@ -1,6 +1,6 @@
 // `bots.connectorServer.*`: the owner's own connector server, used instead of Orca Cloud's.
 import * as z from 'zod'
-import type { ConnectorCloudStatus } from '../bots/connector-cloud-status'
+import type { ConnectorCloudStatus } from '../bots/connectors/connector-cloud-status'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 
 /** `token` left out uses the saved one, for the saved address only. */

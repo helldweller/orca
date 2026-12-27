@@ -164,7 +164,7 @@ function checkBundle() {
   check('publisher', /orca fork/.test(plist.NSHumanReadableCopyright), plist.NSHumanReadableCopyright)
   console.log(`INFO ${plist.CFBundleIdentifier}, macOS ${plist.LSMinimumSystemVersion}+, ${say(`lipo -archs ${MAIN}`)}, runner macOS ${say('sw_vers -productVersion')}`)
   const resources = `${APP}/Contents/Resources`
-  check('connector setting is packaged', readFileSync(`${resources}/app.asar`).includes('Your own connector server'))
+  check('connector setting is packaged', say(`grep -rlF 'Your own connector server' ${resources}/app.asar.unpacked/out/renderer`).includes('settings-bots-section'))
   check('no server template is packaged', !existsSync(`${resources}/orcad-template`))
 }
 
@@ -236,7 +236,7 @@ async function askForUpdate(name, download) {
   await evaluate('void window.api.updater.check()')
   for (let i = 0; i < 40; i++) {
     const status = await evaluate('window.api.updater.getStatus()')
-    seen.add(status.state + (status.version ? ` ${status.version}` : ''))
+    seen.add([status.state, status.version, status.message].filter(Boolean).join(' '))
     if (['available', 'downloading', 'downloaded', 'error'].includes(status.state)) break
     await sleep(500)
   }

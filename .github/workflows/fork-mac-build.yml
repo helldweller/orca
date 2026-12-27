@@ -1,0 +1,83 @@
+name: Fork macOS build
+
+# Ad-hoc signed, not notarized, never published: the files are run artifacts. Needs no secrets.
+on:
+  push:
+    branches: [helldweller/fork-mac-build]
+
+permissions:
+  contents: read
+
+env:
+  SOURCE_SHA: a416efac959fb6826b2d437e519da1c39f8da8cf
+  VERSION: 1.4.324
+  ORCA_BACKGROUND_LAUNCH: '1'
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: arm64, runner: macos-15 }
+          - { arch: x64, runner: macos-15-intel }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 120
+    steps:
+      - name: Checkout the released commit
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ env.SOURCE_SHA }}
+          persist-credentials: false
+      - name: Checkout the check script
+        uses: actions/checkout@v6
+        with:
+          path: .fork-tools
+          sparse-checkout: .github/scripts/fork-mac-check.mjs
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - uses: pnpm/setup@v2
+        with:
+          install: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: package.json
+          package-manager-cache: false
+      - name: Install dependencies
+        run: bash .github/scripts/install-desktop-dependencies.sh
+      - uses: ./.github/actions/install-mobile-dependencies
+      - name: Build
+        run: |
+          test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
+          test "$(node -p 'require("./package.json").version')" = "$VERSION"
+          pnpm build:release
+          pnpm run ensure:electron-runtime
+        env:
+          NODE_OPTIONS: --max-old-space-size=4096
+      - name: Package
+        run: |
+          pnpm exec electron-builder --config config/electron-builder.config.cjs \
+            --mac dmg --${{ matrix.arch }} --publish never -c.mac.identity=- \
+            -c.copyright="Unofficial build by orca fork. Orca is by stablyai."
+          mkdir out-fork
+          mv dist/*.dmg "out-fork/orca-$VERSION-macos-${{ matrix.arch }}-fork.dmg"
+          (cd out-fork && shasum -a 256 ./*.dmg | tee "SHA256SUMS-${{ matrix.arch }}")
+        env:
+          ORCA_BUILD_COMMIT: ${{ env.SOURCE_SHA }}
+          NODE_OPTIONS: --max-old-space-size=4096
+      - uses: actions/upload-artifact@v7
+        with:
+          name: mac-${{ matrix.arch }}
+          path: out-fork
+          retention-days: 1
+          compression-level: 0
+      - name: Check the packaged app
+        timeout-minutes: 20
+        run: node .fork-tools/.github/scripts/fork-mac-check.mjs out-fork/*.dmg "$VERSION" check-out
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: check-${{ matrix.arch }}
+          path: check-out
+          retention-days: 1
+          if-no-files-found: ignore

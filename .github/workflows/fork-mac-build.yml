@@ -12,6 +12,8 @@ env:
   SOURCE_SHA: a416efac959fb6826b2d437e519da1c39f8da8cf
   VERSION: 1.4.324
   ORCA_BACKGROUND_LAUNCH: '1'
+  # An earlier run whose packages to check again; empty builds them.
+  BUILD_RUN: ''
 
 jobs:
   build:
@@ -28,13 +30,6 @@ jobs:
         uses: actions/checkout@v6
         with:
           ref: ${{ env.SOURCE_SHA }}
-          persist-credentials: false
-      - name: Checkout the check script
-        uses: actions/checkout@v6
-        with:
-          path: .fork-tools
-          sparse-checkout: .github/scripts/fork-mac-check.mjs
-          sparse-checkout-cone-mode: false
           persist-credentials: false
       - uses: pnpm/setup@v2
         with:
@@ -71,13 +66,41 @@ jobs:
           path: out-fork
           retention-days: 1
           compression-level: 0
-      - name: Check the packaged app
-        timeout-minutes: 20
-        run: node .fork-tools/.github/scripts/fork-mac-check.mjs out-fork/*.dmg "$VERSION" check-out
+
+  check:
+    needs: build
+    if: ${{ !cancelled() }}
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [arm64, x64]
+        part: [app, updates]
+    runs-on: ${{ matrix.arch == 'x64' && 'macos-15-intel' || 'macos-15' }}
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          sparse-checkout: .github/scripts/fork-mac-check.mjs
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: mac-${{ matrix.arch }}
+          path: out-fork
+          run-id: ${{ env.BUILD_RUN || github.run_id }}
+          github-token: ${{ github.token }}
+      - run: node .github/scripts/fork-mac-check.mjs out-fork/*.dmg "$VERSION" check-out ${{ matrix.part }}
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: check-${{ matrix.arch }}
+          name: check-${{ matrix.arch }}-${{ matrix.part }}
           path: check-out
           retention-days: 1
           if-no-files-found: ignore

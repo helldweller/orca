@@ -1,4 +1,4 @@
-// Checks a packaged fork build on a clean macOS runner: fork-mac-check.mjs <dmg> <version> <out dir>
+// Checks a packaged fork build on a clean macOS runner: fork-mac-check.mjs <dmg> <version> <out dir> <app|updates>
 import { execFileSync, spawn } from 'node:child_process'
 import { appendFileSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
@@ -7,7 +7,7 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 
 if (!process.env.CI) throw new Error('Only for a disposable CI runner: it deletes the Orca profile.')
-const [dmg, version, out] = process.argv.slice(2)
+const [dmg, version, out, only] = process.argv.slice(2)
 const APP = '/Applications/Orca.app'
 const MAIN = `${APP}/Contents/MacOS/Orca`
 const CLI = `${APP}/Contents/Resources/bin/orca`
@@ -169,7 +169,6 @@ function checkBundle() {
 }
 
 async function checkRunningApp() {
-  check('profile is empty before the first start', !PROFILE.some(existsSync))
   const first = await start('app')
   const started = Date.now()
   const status = await until('CLI status', () => {
@@ -280,12 +279,13 @@ async function checkUpdates() {
 setTimeout(() => { console.log('FAIL the checks took over 15 minutes'); app?.kill('SIGKILL'); process.exit(1) }, 15 * 60_000).unref()
 try {
   install(dmg)
-  checkBundle()
-  reset()
-  for (const part of [checkRunningApp, checkUpdates]) {
-    await part().catch((error) => check(part.name, false, error.stack))
-    await stop()
+  if (only === 'app') {
+    checkBundle()
+    check('profile is empty before the first start', !PROFILE.some(existsSync))
+    reset()
   }
+  await (only === 'app' ? checkRunningApp() : checkUpdates()).catch((error) => check(only, false, error.stack))
+  await stop()
 } finally {
   app?.kill('SIGKILL')
 }

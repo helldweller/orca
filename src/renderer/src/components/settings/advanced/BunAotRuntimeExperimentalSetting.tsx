@@ -65,7 +65,8 @@ export function BunAotRuntimeExperimentalSetting({
 
   const killSwitched = status?.killSwitched === true
   const disabledAfterFailure = status?.disabledAfterFailure === true
-  const bundled = status?.bundled === true
+  // Fork: only a packaged runtime is ever offered, so say so before the first status too.
+  const bundled = status?.bundled !== false
   const effectiveEnabled =
     !killSwitched &&
     !disabledAfterFailure &&

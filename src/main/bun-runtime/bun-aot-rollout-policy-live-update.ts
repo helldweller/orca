@@ -18,8 +18,10 @@ import {
 
 // Every released app reads these raw repo paths, so keep the files in place. Apps up to 1.4.319 read
 // config/bun-aot-policy/{next,stable}.json; their macOS runtime has no SQLite of its own (#78037).
+// Fork: stock Orca's policy must not steer this build's own runtime. It is never downloaded, and the
+// other name keeps a copy that stock Orca cached in the shared profile from being read.
 const BUN_AOT_ROLLOUT_POLICY_SPEC: ReleaseAssetPolicySpec<BunAotRolloutPolicy> = {
-  name: 'bun-aot-policy-v2',
+  name: 'bun-aot-policy-fork',
   assetUrl: (channel) =>
     `https://raw.githubusercontent.com/${MAIN_RELEASE_REPO}/main/config/bun-aot-policy/v2/${channel}.json`,
   maxBytes: BUN_AOT_POLICY_MAX_BYTES,
@@ -131,7 +133,7 @@ export function startBunAotPolicyLiveUpdates(): void {
   const updater = new ReleaseAssetPolicyLiveUpdater(BUN_AOT_ROLLOUT_POLICY_SPEC, {
     userDataPath,
     appVersion,
-    isPackaged: environment.isPackaged(),
+    isPackaged: false,
     fetch: (url, init) => getMainHttpClient().fetch(url, init),
     onFetched: (policy) => {
       publishPolicy(scopeKey, policy)

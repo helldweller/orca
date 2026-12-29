@@ -129,8 +129,6 @@ if [ "$USE_ELECTRON_ONLY" -eq 0 ] && [ "${ORCA_DISABLE_BUN_AOT_RUNTIME:-}" != "1
 				AOT_EXEC=""
 				if [ -f "$BUNDLED_AOT" ] && [ -x "$BUNDLED_AOT" ]; then
 					AOT_EXEC="$BUNDLED_AOT"
-				elif [ -f "$AOT_DIR/orca-runtime" ] && [ -x "$AOT_DIR/orca-runtime" ]; then
-					AOT_EXEC="$AOT_DIR/orca-runtime"
 				fi
 				if [ -n "$AOT_EXEC" ]; then
 					export ORCA_CLI_ELECTRON_EXECUTABLE="$ELECTRON"

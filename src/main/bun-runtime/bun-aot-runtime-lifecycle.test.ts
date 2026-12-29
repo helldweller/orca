@@ -185,7 +185,7 @@ describe('Bun AOT bundled resolution and failure circuit breaker', () => {
     await expect.poll(() => exists(staleDir)).toBe(false)
     expect(await exists(markerPath)).toBe(true)
 
-    // Prestaging for an update writes .cli-enabled; a live kill switch must revoke it.
+    // Fork: an update is never prestaged; a live kill switch still revokes an older build's marker.
     const nextBin = bunAotRuntimeInstallPath(userDataPath, nextVersion)
     await mkdir(join(userDataPath, 'runtime', 'bun-aot', nextVersion), { recursive: true })
     await writeFile(nextBin, 'next-binary', { mode: 0o755 })
@@ -201,7 +201,8 @@ describe('Bun AOT bundled resolution and failure circuit breaker', () => {
     activeLifecycle.onBootInitialized(true)
     await activeLifecycle.prestageForUpdate(nextVersion)
     const nextCliMarker = bunAotCliEnabledMarkerPath(userDataPath, nextVersion)
-    expect(await exists(nextCliMarker)).toBe(true)
+    expect(await exists(nextCliMarker)).toBe(false)
+    await writeFile(nextCliMarker, '1\n')
 
     enabled = false
     activeLifecycle.handleKillSwitch()

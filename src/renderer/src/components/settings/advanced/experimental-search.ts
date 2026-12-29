@@ -102,8 +102,8 @@ export const getExperimentalSearchEntry = createLocalizedCatalog(
       bunAotRuntime: {
         title: translate('settings.experimental.bunAotRuntime.title', 'Bun AOT runtime'),
         description: translate(
-          'settings.experimental.bunAotRuntime.description',
-          'Download a native runtime for faster startup and lower memory use.'
+          'settings.experimental.bunAotRuntime.bundledCopy',
+          'Run background helpers on the bundled native Bun AOT runtime for faster startup and lower memory use. Restart to apply. Turn off to switch back to Electron.'
         ),
         keywords: searchKeywords([
           ['auto.components.settings.experimental.search.0d24759f14', 'experimental'],

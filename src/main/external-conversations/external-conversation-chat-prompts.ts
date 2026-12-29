@@ -10,8 +10,13 @@ import {
   type ConnectorAnswer
 } from '../../shared/connectors/connector-cloud-contract'
 import { readAgentJournalTurn } from '../../shared/agent-session/lifecycle/records/agent-session-turn-record'
-import { agentSessionPromptQuestions } from '../../shared/agent-session/requests/prompts/agent-session-question-answer'
+import {
+  AGENT_SESSION_QUESTION_ANSWER_MAX_BYTES,
+  agentSessionPromptQuestions
+} from '../../shared/agent-session/requests/prompts/agent-session-question-answer'
 import { approvalJournalOwnOption } from '../../shared/native-chat/input/approvals/native-chat-approval-journal-copy'
+import { redactPostStrings, redactPostText } from '#shared/connectors/connector-post-redaction'
+import { cutPromptText } from './cut-prompt-text'
 import {
   formatConnectorApprovalSummary,
   formatExplainedApprovalSummary
@@ -61,26 +66,36 @@ function buttonQuestion(item: AgentJournalRenderItem): AgentJournalQuestion | nu
     : null
 }
 
-function replyQuestion(item: AgentJournalRenderItem): AgentJournalQuestion | null {
+// Their typed answers are read on this host; other apps' in the cloud.
+const typesHere = ({ source }: ExternalConversationLink): boolean =>
+  source === 'telegram' || source === 'lark'
+
+/** One question answered with typed words, exactly as typed: "1, 3" is the agent's to understand. */
+function replyQuestion(
+  item: AgentJournalRenderItem,
+  link: ExternalConversationLink
+): AgentJournalQuestion | null {
   if (item.body.kind !== 'question') {
     return null
   }
   const questions = agentSessionPromptQuestions(item.body)
   const [question] = questions
-  return questions.length === 1 && question?.freeTextQuestionId && question.options.length === 0
+  return questions.length === 1 &&
+    question?.freeTextQuestionId &&
+    (question.options.length === 0 || (question.multiSelect && typesHere(link)))
     ? question
     : null
 }
 
-function questionText(item: AgentJournalRenderItem): string | undefined {
+function questionText(item: AgentJournalRenderItem, numbered: boolean): string {
   if (item.body.kind !== 'question') {
-    return undefined
+    return ''
   }
   const questions = agentSessionPromptQuestions(item.body)
-  const text = fitOptionMeanings((room) =>
+  return fitOptionMeanings((room) =>
     questions
       .map((question, index) => {
-        const meanings = optionMeanings(question.options, room)
+        const meanings = optionMeanings(question.options, room, numbered)
         return [
           question.header,
           `${questions.length > 1 ? `${index + 1}. ` : ''}${question.question}`,
@@ -91,16 +106,6 @@ function questionText(item: AgentJournalRenderItem): string | undefined {
       })
       .join('\n\n')
   )
-  let result = ''
-  let bytes = 0
-  for (const char of text) {
-    bytes += Buffer.byteLength(char)
-    if (bytes > CONNECTOR_PROMPT_LIMITS.maxTextBytes) {
-      break
-    }
-    result += char
-  }
-  return result || undefined
 }
 
 // Orca words these agents' approval options itself; any other agent words its own, even as "Allow".
@@ -109,8 +114,17 @@ const ORCA_WORDED_AGENTS = new Set(['claude', 'codex', 'pi'])
 // Options travel by position: a journal option id can be longer than the wire's ids allow.
 const optionWireId = (index: number): string => String(index + 1)
 
-export const customSlackApprovals = (link: ExternalConversationLink): boolean =>
+export const customSlackApprovals = (link: Pick<ExternalConversationLink, 'source'>): boolean =>
   link.source === 'slack' && customConnectorServer() !== null
+
+export function approvalCommandNeedsRedaction(body: AgentJournalRenderItem['body']): boolean {
+  return (
+    body.kind === 'approval' &&
+    [body.executionCommand, body.executionCwd].some(
+      (value) => value !== undefined && redactPostText(value) !== value
+    )
+  )
+}
 
 export function approvalTermsChanged(shown: PendingPrompt, latest: PendingPrompt | null): boolean {
   return (
@@ -128,10 +142,12 @@ export function pendingChatPrompt(
   chat: ConversationChat | null,
   link: ExternalConversationLink
 ): PendingPrompt | null {
-  const item = pendingItem(chat, link)
-  if (!item) {
+  // Before any of its text is cut; an answer is read from the item itself.
+  const original = pendingItem(chat, link)
+  if (!original) {
     return pendingAsyncQuestionPrompt(chat, link.sessionId)
   }
+  const item = redactPostStrings(original)
   const { body } = item
   const promptId = item.itemId
   const question = buttonQuestion(item)
@@ -158,11 +174,16 @@ export function pendingChatPrompt(
   }
   const tool = body.kind === 'approval' ? body.displayName || body.title : ''
   if (body.kind !== 'approval' || !tool) {
+    const typed = replyQuestion(item, link) !== null
+    const whole = questionText(item, typed)
+    const text = cutPromptText(whole, CONNECTOR_PROMPT_LIMITS.maxTextBytes)
+    // Shown without words or cut off, it can't tell the chat what a message would answer.
+    const byReply = typed && (!typesHere(link) || (text.trim() !== '' && text === whole))
     return {
       kind: 'unsupported',
       promptId,
       ...(link.bot
-        ? { text: questionText(item), ...(replyQuestion(item) ? { byReply: true as const } : {}) }
+        ? { text: text || undefined, ...(byReply ? { byReply: true as const } : {}) }
         : {})
     }
   }
@@ -171,6 +192,12 @@ export function pendingChatPrompt(
     link
   )
   const custom = customSlackApprovals(link)
+  if (custom && approvalCommandNeedsRedaction(original.body)) {
+    // The agent can repeat the credential where no filter knows it, so none of its words go out.
+    // Never answerable: without an option orca-connector's card doesn't say why there are no buttons.
+    const options = [{ id: 'orca', label: 'Answer in Orca', intent: 'reject_once' as const }]
+    return { kind: 'approval', promptId, tool: 'Run a command?', options }
+  }
   const summary = custom
     ? formatExplainedApprovalSummary(body, tool)
     : formatConnectorApprovalSummary(body, tool, {
@@ -204,11 +231,15 @@ export function pendingChatPrompt(
 }
 
 /** The host fields of an answer, as a click in Orca would send them; null when not offered. */
-function answerFields(item: AgentJournalRenderItem, answer: ConnectorAnswer, custom: boolean) {
+function answerFields(
+  item: AgentJournalRenderItem,
+  link: ExternalConversationLink,
+  answer: ConnectorAnswer
+) {
   const target = { itemId: item.itemId, expectedRevision: item.revision }
   if (answer.text !== undefined) {
-    const question = replyQuestion(item)
-    return question
+    const question = replyQuestion(item, link)
+    return question && Buffer.byteLength(answer.text) <= AGENT_SESSION_QUESTION_ANSWER_MAX_BYTES
       ? {
           kind: 'question' as const,
           fields: {
@@ -221,7 +252,8 @@ function answerFields(item: AgentJournalRenderItem, answer: ConnectorAnswer, cus
   const { optionId } = answer
   const { body } = item
   if (body.kind === 'approval') {
-    if (custom && body.personOnly) {
+    const custom = customSlackApprovals(link)
+    if (custom && (body.personOnly || approvalCommandNeedsRedaction(body))) {
       return null
     }
     const option = body.options.find((choice) =>
@@ -270,7 +302,7 @@ export async function answerChatPrompt(
   if (answer.text === undefined && item.body.kind !== 'approval' && !buttonQuestion(item)) {
     return refused('prompt_unsupported')
   }
-  const answering = answerFields(item, answer, customSlackApprovals(link))
+  const answering = answerFields(item, link, answer)
   if (!answering) {
     return refused('option_not_offered')
   }

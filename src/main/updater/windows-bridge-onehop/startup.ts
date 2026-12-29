@@ -1,10 +1,9 @@
 // COMPAT(win-onehop-bridge): remove once SignPath->Azure switch completes and bridge release B is retired.
 import { app } from 'electron'
-import { resolveAutomaticUpdateMode } from '../../../shared/updater/automatic-update-mode'
-import { isReleaseChannel } from '../../../shared/updater/release-channel'
-import { normalizeUpdateDelayDays } from '../../../shared/updater/update-delay'
+import { resolveAutomaticUpdateMode } from '#shared/updater/automatic-update-mode'
+import { isReleaseChannel } from '#shared/updater/release-channel'
+import { normalizeUpdateDelayDays } from '#shared/updater/update-delay'
 import { awaitProxySessionApplication } from '../../network/proxy-settings'
-import { getActiveTeamCapabilities } from '../../orca-profiles/cloud-auth/active-team-capabilities'
 import { getCanonicalUserDataPath } from '../../persistence/loading-store/user-data-path'
 import { mainProcessState as state } from '../../startup/main-process-state'
 import { isOrcadSidecarLaunch } from '../../window/activation/foreground-activation-policy'
@@ -16,8 +15,6 @@ import {
 import { resolveWindowsUpdateInstallDirectory } from '../lifecycle/windows-update-install-directory'
 import { createUpdaterDiagnosticLogger } from '../linux-package/linux-package-install-diagnostic'
 import { resolveDefaultReleaseFeed } from '../releases/resolve-default-release-feed'
-import { getEmergencyUpdateFloor } from '../releases/updater-emergency-policy'
-import { applyEmergencyUpdateFloor } from '../releases/updater-release-policy'
 import {
   armUpdateInstallExitWatchdog,
   disarmUpdateInstallExitWatchdog
@@ -42,11 +39,8 @@ export async function runWindowsBridgeOneHopStartup(
     const rawChannelOverride = nativeSettings.getUI().releaseChannelOverride
     const releaseChannelOverride = isReleaseChannel(rawChannelOverride) ? rawChannelOverride : null
     const updateDelayDays = normalizeUpdateDelayDays(settings.updateDelayDays)
-    const teamPolicy = applyEmergencyUpdateFloor(
-      getActiveTeamCapabilities()?.teamPolicy,
-      getEmergencyUpdateFloor(),
-      currentVersion
-    )
+    // The signing bridge runs before the window updater applies the fork's update policy.
+    const teamPolicy = { orgIds: [], disableUpdates: true }
 
     const result = await runWindowsBridgeOneHop({
       arch: process.arch,

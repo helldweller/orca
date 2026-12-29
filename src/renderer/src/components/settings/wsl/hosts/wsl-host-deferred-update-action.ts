@@ -99,6 +99,13 @@ export function wslHostDeferredUpdateLine(
   if (confirming && deferred.code === ORCAD_UPDATE_LEGACY_CHATS_CODE) {
     return version
   }
+  if (
+    deferred.code === 'orcad_activation_policy_refused' &&
+    deferred.forceable &&
+    deferred.reason
+  ) {
+    return `${version} ${deferred.reason}`
+  }
   const why = deferred.incumbentStopped
     ? stoppedServerLine(deferred, t)
     : managedServerOutcomeLabel({ ...deferred, outcome: 'deferred' }, t)

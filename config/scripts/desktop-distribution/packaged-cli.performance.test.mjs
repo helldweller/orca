@@ -48,18 +48,21 @@ describe.skipIf(process.platform === 'win32').each(['darwin', 'linux'])(
       expect(stderr).not.toContain('.cli-enabled')
     })
 
-    function install(profile, output) {
-      const runtime = join(profile, 'runtime/bun-aot/1.2.3')
+    function install(runtime, output) {
       mkdirSync(runtime, { recursive: true })
-      writeFileSync(join(runtime, '.cli-enabled'), '1\n')
       writeFileSync(join(runtime, 'orca-runtime'), `#!/bin/sh\necho "${output}"\n`, { mode: 0o755 })
       writeFileSync(join(runtime, 'orca-runtime.libsqlite3.dylib'), '')
     }
 
-    it('reads the version once and falls back to the capital-Orca runtime', () => {
-      const { custom, config, run } = fixture()
+    it('reads the version once and runs only the packaged runtime, not a downloaded one', () => {
+      const { custom, config, resources, run } = fixture()
       mkdirSync(join(custom, 'runtime/bun-aot'), { recursive: true })
-      install(join(config, 'Orca'), '$@')
+      const downloaded = join(config, 'Orca/runtime/bun-aot/1.2.3')
+      install(downloaded, 'stock Orca')
+      writeFileSync(join(downloaded, '.cli-enabled'), '1\n')
+      expect(run().stdout.trim()).toBe('electron')
+
+      install(join(resources, 'runtime/bun-aot'), '$@')
       const { stdout, stderr, status } = run()
       expect(status).toBe(0)
       expect(stdout.trim()).toBe('--orca-internal-child cli status')

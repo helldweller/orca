@@ -35,10 +35,7 @@ import {
 } from './bun-aot-runtime-download'
 import { setBunAotHealthEnrollment } from './bun-aot-runtime-health'
 import { bindBunAotCircuitBreakerObservers, BunAotCircuitBreaker } from './bun-aot-circuit-breaker'
-import {
-  prepareStagedBunAotHelpers,
-  startStagedBunAotHelperPolicyLiveUpdates
-} from './bun-aot-staged-rollout'
+import { startStagedBunAotHelperPolicyLiveUpdates } from './bun-aot-staged-rollout'
 import { startDaemonJitDelivery } from './daemon-jit-delivery'
 import { startLinuxServerSelection } from './linux-server-selection'
 
@@ -75,11 +72,7 @@ export function shouldReadBunAotAtBoot(options: {
   if (settings.experimentalBunAotRuntime === true) {
     return true
   }
-  if (!options.isPackaged) {
-    return false
-  }
-  const channel = releaseAssetPolicyChannelForAppVersion(options.appVersion)
-  return channel !== null && settings.bunAotRolloutEnrolledChannels?.[channel] === true
+  return options.isPackaged
 }
 
 export function syncStoreBunAotRolloutEnrolled(
@@ -184,10 +177,7 @@ export async function runBunAotBootPreparation(options: {
   startLinuxServerSelection({
     store,
     userDataPath,
-    appVersion,
-    isAdmittedByRollout: () =>
-      evaluateStoreBunAotRollout(store, getActiveBunAotRolloutPolicy(userDataPath, appVersion))
-        .enabled
+    appVersion
   })
   const enrollment = decision.enrollment === 'off' ? undefined : decision.enrollment
   const boot = await initializeInstalledBunAotRuntime({
@@ -207,17 +197,6 @@ export async function runBunAotBootPreparation(options: {
   state.disabledAfterFailure = boot.disabledAfterFailure
   if (boot.disabledAfterFailure) {
     state.breaker.trip()
-  }
-  if (decision.enrollment !== 'off') {
-    await prepareStagedBunAotHelpers({
-      userDataPath,
-      appVersion,
-      resourcesPath,
-      isPackaged,
-      enrollment: decision.enrollment,
-      bucket: bunAotRolloutBucket(readInstallId(store)),
-      isOptedOut: () => store.getSettings().experimentalBunAotRuntimeOptOut === true
-    }).catch(() => {})
   }
   if (policy?.killSwitch === true) {
     const policyChannel = releaseAssetPolicyChannelForAppVersion(appVersion) ?? undefined

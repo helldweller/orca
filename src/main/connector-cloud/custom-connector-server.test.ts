@@ -9,17 +9,22 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 import { setAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { setSecretStore } from '#shared/secure-storage/secret-store'
+import { botHomeFolder, localBotHomeFilesystem } from '../bots/workspaces/bot-home'
 import { setMainHttpClient } from '../network/http-client'
 import { initializeTeamCapabilities } from '../orca-profiles/cloud-auth/initialize-team-capabilities'
 import { getOrcaCloudAuthConfig } from '../orca-profiles/cloud-auth/profile-cloud-auth-config'
 import { linkOrcaProfileToCloud } from '../orca-profiles/cloud-auth/profile-cloud-index'
 import { signInCloudSession } from '../orca-profiles/cloud-session/profile-cloud-session-owner'
+import { startOrcadDesktopPushService } from '../orcad/host-runtime/orcad-desktop-push'
 import { ensureActiveOrcaProfile } from '../orca-profiles/profile-index-store'
 import { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { RpcDispatcher } from '../runtime/rpc/dispatcher'
 import { BOT_CONNECTOR_SERVER_METHODS } from '../runtime/rpc/methods/bots/connectors/connector-server'
+import { startDesktopPushService } from '../startup/cloud-startup/main-process-push-startup'
+import { mainProcessState } from '../startup/main-process-state'
 import { createConnectorCloud } from './connector-cloud-install'
 import { ConnectorTurnEvents } from './connector-turn-events'
+import { fakeSeam } from './fake-connector-seam.test-fixture'
 import {
   checkCustomConnectorServer,
   customConnectorListFacts,
@@ -35,6 +40,8 @@ vi.mock('node:os', async (importOriginal) => ({
   homedir: () => home.dir
 }))
 
+vi.mock('electron', () => ({ app: { getVersion: () => '1.0.0' } }))
+
 const FAR_FUTURE = 4_000_000_000_000
 const AUTH = 'https://auth.test'
 const OWN = 'https://connector.example.test'
@@ -44,6 +51,8 @@ const settingsFile = () => join(home.dir, '.orca', 'custom-connector-server.enc'
 
 let requests: { url: string; token: string | null }[] = []
 let refusesToken = false
+let quitting = false
+let botsWritten: (() => void)[] = []
 
 function signInToOrca(): void {
   vi.stubEnv('ORCA_CLOUD_API_URL', AUTH)
@@ -67,21 +76,34 @@ function signInToOrca(): void {
 }
 
 /** What a restart of Orca installs from the saved settings. */
-async function restartedConnector() {
+async function restartedConnector(bots: { id: string; folder: string }[] = []) {
   await loadCustomConnectorServer()
   const runtime = new OrcaRuntimeService()
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: createConnectorCloud reads only these until it connects, which these tests never do.
+  vi.spyOn(runtime, 'getExternalConversationSeam').mockReturnValue(fakeSeam().seam)
+  vi.spyOn(runtime, 'onBotsWritten').mockImplementation((listener) => {
+    botsWritten.push(listener)
+    return () => {}
+  })
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: createConnectorCloud reads only these, and the hosts below only once it connects.
   const deps = {
     runtime,
     store: {
-      getBots: () => [],
+      getBots: () => bots,
       listAutomations: () => [],
       listAutomationRuns: () => [],
       getSettings: () => ({})
     },
     userDataPath: home.dir,
     kind: 'desktop',
-    isFenced: () => false
+    isFenced: () => quitting,
+    gitHubInstallations: { onChange: () => {} },
+    google: {
+      refresh: async () => {},
+      botsWritten: async (hello: () => void) => hello(),
+      works: () => false,
+      onChange: () => {}
+    },
+    webhooks: { pausing: () => false, helloAnswered: () => {}, onConfirmed: () => {} }
   } as unknown as Parameters<typeof createConnectorCloud>[0]
   return createConnectorCloud(deps)
 }
@@ -90,6 +112,8 @@ beforeEach(() => {
   home.dir = mkdtempSync(join(tmpdir(), 'orca-custom-connector-'))
   requests = []
   refusesToken = false
+  quitting = false
+  botsWritten = []
   vi.stubEnv('ORCA_CLOUD_API_URL', '')
   vi.stubEnv('ORCA_CLOUD_CLIENT_ID', '')
   vi.stubEnv('ORCA_CONNECTOR_URL', '')
@@ -97,7 +121,8 @@ beforeEach(() => {
   setAppEnvironment({
     isPackaged: () => false,
     getVersion: () => '1.0.0',
-    getPath: () => home.dir
+    getPath: () => home.dir,
+    onWillQuit: () => {}
   } as unknown as Parameters<typeof setAppEnvironment>[0])
   setSecretStore({
     isEncryptionAvailable: () => true,
@@ -223,6 +248,37 @@ describe('turned on', () => {
     ])
   })
 
+  it('lets no phone register for push through Orca’s gateway, on a desktop or a server', async () => {
+    const registrars = async (): Promise<string[]> => {
+      await loadCustomConnectorServer()
+      const started: string[] = []
+      const host = (name: string): OrcaRuntimeService => {
+        const runtime = new OrcaRuntimeService()
+        vi.spyOn(runtime, 'setMobilePushRegistrar').mockImplementation(() => started.push(name))
+        return runtime
+      }
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: push startup reads only these.
+      const rpc = {
+        getE2EEKeypair: () => ({ publicKey: new Uint8Array(32) }),
+        getDeviceRegistry: () => ({}),
+        getPushUnregisterOutbox: () => ({ pending: () => [] }),
+        setOnPushUnregisterQueued: () => {}
+      } as unknown as Parameters<typeof startDesktopPushService>[0]
+      startOrcadDesktopPushService(host('server'), rpc)
+      mainProcessState.core.runtime = host('desktop')
+      startDesktopPushService(rpc)
+      // The desktop loads the service first.
+      await import('../runtime/push/desktop-push-service')
+      await import('../notifications/execution-host-push-coverage')
+      await new Promise(setImmediate)
+      mainProcessState.core.runtime = null
+      return started
+    }
+    expect(await registrars()).toEqual(['server', 'desktop'])
+    await saveCustomConnectorServer({ enabled: true, url: OWN, token: OWN_TOKEN })
+    expect(await registrars()).toEqual([])
+  })
+
   it('says so when the server refuses the token without a word', async () => {
     await saveCustomConnectorServer({ enabled: true, url: OWN, token: OWN_TOKEN })
     const cloud = await restartedConnector()
@@ -275,6 +331,87 @@ describe('turned on', () => {
     })
     expect((await customConnectorServerState()).error).toContain(reason)
     expect(logged()).not.toContain(OWN_TOKEN)
+  })
+})
+
+describe('what a bot is for', () => {
+  const soul = (folder: string) => join(botHomeFolder({ folder }), 'SOUL.md')
+  const bot = (folder: string) => ({
+    id: folder,
+    name: folder,
+    folder,
+    agent: 'claude',
+    members: [],
+    slackApps: folder === 'reviewer' ? [{ appId: 'A1', teamId: 'T1' }] : []
+  })
+
+  /** Each new pair of purposes the hellos say, for a bot in Slack and one the owner then connects. */
+  async function helloPurposes(): Promise<unknown[]> {
+    const said: string[] = []
+    let polls = 0
+    const edited = Promise.withResolvers<void>()
+    setMainHttpClient({
+      fetch: async (url, init) => {
+        if (url.startsWith(AUTH)) {
+          return Response.json({ connectorToken: 'orca-connector-token', expiresAt: FAR_FUTURE })
+        }
+        if (url.endsWith('/hello')) {
+          const { bots } = JSON.parse(String(init?.body))
+          said.push(bots.map((entry: { botPurpose?: string }) => entry.botPurpose ?? '-').join())
+          return Response.json({ helloRev: said.length })
+        }
+        if (!url.endsWith('/poll')) {
+          return new Response(null, { status: 204 })
+        }
+        if (++polls === 1) {
+          await edited.promise
+          return Response.json({ v: 1, serverNow: 1, holdMs: 5, deliveries: [] })
+        }
+        return new Promise((_, reject) =>
+          init?.signal?.addEventListener('abort', () => reject(new Error('aborted')))
+        )
+      },
+      proxySession: () => null
+    })
+    for (const folder of ['reviewer', 'diary']) {
+      mkdirSync(botHomeFolder({ folder }), { recursive: true })
+      writeFileSync(soul(folder), `# ${folder}\n\nThe ${folder}.\n`)
+    }
+    const read = vi.spyOn(localBotHomeFilesystem, 'readText')
+    const bots = [bot('reviewer'), bot('diary')]
+    const cloud = await restartedConnector(bots)
+    const says = (purposes: string) =>
+      vi.waitFor(() => expect(said).toContain(purposes)).catch(() => {})
+    try {
+      cloud?.connect()
+      await cloud?.withConnection(async () => {
+        writeFileSync(soul('reviewer'), '# reviewer\n\nA new job.\n')
+        edited.resolve()
+        await says('A new job.,-')
+        expect(read).not.toHaveBeenCalledWith(soul('diary'))
+        bots[1]!.slackApps.push({ appId: 'A2', teamId: 'T1' })
+        botsWritten.forEach((listener) => listener())
+        await says('A new job.,The diary.')
+      })
+    } finally {
+      quitting = true
+      cloud?.fence()
+    }
+    return [...new Set(said)]
+  }
+
+  it('goes to the owner’s own server for a bot in Slack, and again once it changes', async () => {
+    await saveCustomConnectorServer({ enabled: true, url: OWN, token: OWN_TOKEN })
+    expect(await helloPurposes()).toEqual([
+      'The reviewer.,-',
+      'A new job.,-',
+      'A new job.,The diary.'
+    ])
+  })
+
+  it('stays out of Orca Cloud while sharing is off', async () => {
+    signInToOrca()
+    expect(await helloPurposes()).toEqual(['-,-'])
   })
 })
 

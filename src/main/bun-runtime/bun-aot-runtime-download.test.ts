@@ -1,13 +1,14 @@
 import { createHash } from 'node:crypto'
-import { access, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { access, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { createServer, type Server, type ServerResponse } from 'node:http'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { setMainHttpClient } from '../network/http-client'
 import {
   BunAotDownloadError,
   downloadAndVerifyBunAotBinary,
+  bunAotRuntimeBundledPath,
   bunAotRuntimeInstallPath,
   resolveAvailableBunAotBinary
 } from './bun-aot-runtime-download'
@@ -207,6 +208,32 @@ describe('downloadAndVerifyBunAotBinary fail-closed security boundary', () => {
   })
 })
 
+describe('Windows runs only the signed runtime in the installer', () => {
+  it('ignores a downloaded copy that is already on disk', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'bun-aot-unsigned-'))
+    const resourcesPath = join(dir, 'resources')
+    const downloaded = bunAotRuntimeInstallPath(dir, '1.2.3', 'win32')
+    const bundled = join(resourcesPath, 'runtime', 'bun-aot', 'orca-runtime.exe')
+    const find = () =>
+      resolveAvailableBunAotBinary({
+        userDataPath: dir,
+        appVersion: '1.2.3',
+        resourcesPath,
+        platform: 'win32'
+      })
+    try {
+      await mkdir(dirname(downloaded), { recursive: true })
+      await writeFile(downloaded, PAYLOAD)
+      expect(await find()).toBeNull()
+      await mkdir(dirname(bundled), { recursive: true })
+      await writeFile(bundled, PAYLOAD)
+      expect(await find()).toEqual({ path: bundled, bundled: true })
+    } finally {
+      await rm(dir, { recursive: true, force: true })
+    }
+  })
+})
+
 describe('macOS runtime SQLite library', () => {
   it('never uses or installs a macOS runtime without its library', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'bun-aot-sqlite-'))
@@ -227,13 +254,20 @@ describe('macOS runtime SQLite library', () => {
       ).rejects.toMatchObject({ code: 'http_error', httpStatus: 404 })
       expect(await exists(installPath)).toBe(false)
 
-      await writeFile(installPath, PAYLOAD, { mode: 0o755 })
+      const bundledPath = bunAotRuntimeBundledPath(dir, 'darwin')!
+      await mkdir(dirname(bundledPath), { recursive: true })
+      await writeFile(bundledPath, PAYLOAD, { mode: 0o755 })
       const find = (platform: 'darwin' | 'linux') =>
-        resolveAvailableBunAotBinary({ userDataPath: dir, appVersion: '1.2.3', platform })
+        resolveAvailableBunAotBinary({
+          userDataPath: join(dir, 'profile'),
+          appVersion: '1.2.3',
+          resourcesPath: dir,
+          platform
+        })
       expect(await find('darwin')).toBeNull()
-      expect(await find('linux')).toEqual({ path: installPath, bundled: false })
-      await writeFile(`${installPath}.libsqlite3.dylib`, 'library')
-      expect(await find('darwin')).toEqual({ path: installPath, bundled: false })
+      expect(await find('linux')).toEqual({ path: bundledPath, bundled: true })
+      await writeFile(`${bundledPath}.libsqlite3.dylib`, 'library')
+      expect(await find('darwin')).toEqual({ path: bundledPath, bundled: true })
     } finally {
       server.close()
       await rm(dir, { recursive: true, force: true })

@@ -56,6 +56,11 @@ export function resolveBunAotTarget(
   return { platform, arch }
 }
 
+/** Fork: the published files are stock Orca's, so only the runtime inside the package runs. */
+export function canDownloadBunAotRuntime(_platform: NodeJS.Platform = process.platform): boolean {
+  return false
+}
+
 export function bunAotRuntimeInstallPath(
   userDataPath: string,
   appVersion: string,
@@ -126,6 +131,9 @@ export async function resolveAvailableBunAotBinary(options: {
   const bundledPath = bunAotRuntimeBundledPath(options.resourcesPath, platform)
   if (bundledPath && (await isUsableBunAotBinary(bundledPath, platform))) {
     return { path: bundledPath, bundled: true }
+  }
+  if (!canDownloadBunAotRuntime(platform)) {
+    return null
   }
   const installPath = bunAotRuntimeInstallPath(options.userDataPath, options.appVersion, platform)
   return (await isUsableBunAotBinary(installPath, platform))

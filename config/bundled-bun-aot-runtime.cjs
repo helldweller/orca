@@ -36,8 +36,10 @@ function bundledBunAotBinaryName(platform) {
   return platform === 'win32' ? 'orca-runtime.exe' : 'orca-runtime'
 }
 
-function isBundledBunAotRuntimeRequired(env = process.env) {
-  return env.ORCA_REQUIRE_BUNDLED_BUN_AOT_RUNTIME === '1'
+/** Fork: a package nobody gave a runtime must not ship. Only `0` lifts that; an unpacked build may lack one. */
+function isBundledBunAotRuntimeRequired(env = process.env, unpacked = false) {
+  const setting = env.ORCA_REQUIRE_BUNDLED_BUN_AOT_RUNTIME?.trim()
+  return setting === '1' || (setting !== '0' && !unpacked)
 }
 
 function resolveConfiguredBundledBunAotSourcePath(platform, arch, env = process.env) {
@@ -74,14 +76,15 @@ function binaryFormatOptions(platform) {
  * Validates that any configured or required Bun AOT binary exists as a regular file matching the
  * target platform/arch binary format before electron-builder spends time packing the app.
  */
-function assertBundledBunAotRuntimeReady(platform, arch, env = process.env) {
-  const required = isBundledBunAotRuntimeRequired(env)
+function assertBundledBunAotRuntimeReady(platform, arch, env = process.env, unpacked = false) {
+  const required = isBundledBunAotRuntimeRequired(env, unpacked)
   const sourcePath = resolveConfiguredBundledBunAotSourcePath(platform, arch, env)
   if (!sourcePath) {
     if (required) {
       throw new Error(
-        'ORCA_REQUIRE_BUNDLED_BUN_AOT_RUNTIME=1 but ORCA_BUNDLED_BUN_AOT_RUNTIME is unset; ' +
-          'build orca-runtime for this target first and pass its path.'
+        'A package needs its own orca-runtime but ORCA_BUNDLED_BUN_AOT_RUNTIME is unset; ' +
+          'build orca-runtime for this target first and pass its path, ' +
+          'or set ORCA_REQUIRE_BUNDLED_BUN_AOT_RUNTIME=0.'
       )
     }
     return null
@@ -111,8 +114,8 @@ function assertBundledBunAotRuntimeReady(platform, arch, env = process.env) {
  * Copies the verified Bun AOT binary into `resources/runtime/bun-aot/orca-runtime[.exe]`.
  * Returns the staged binary path, or null when bundling is not enabled for this build.
  */
-function stageBundledBunAotRuntime({ resourcesDir, platform, arch, env = process.env }) {
-  const sourcePath = assertBundledBunAotRuntimeReady(platform, arch, env)
+function stageBundledBunAotRuntime({ resourcesDir, platform, arch, env = process.env, unpacked }) {
+  const sourcePath = assertBundledBunAotRuntimeReady(platform, arch, env, unpacked)
   if (!sourcePath) {
     console.log('[bundled-bun-aot-runtime] skipped: ORCA_BUNDLED_BUN_AOT_RUNTIME not set')
     return null
@@ -221,6 +224,11 @@ function verifyBundledBunAotRuntimeSmoke(
   )
 }
 
+/** `--dir` makes an app folder and nothing to install: electron-builder lists no targets then. */
+function isUnpackedBuild({ targets }) {
+  return targets?.length === 0
+}
+
 module.exports = {
   BUNDLED_BUN_AOT_MAC_SIGN_IGNORE,
   BUNDLED_BUN_AOT_RESOURCE_SEGMENTS,
@@ -228,6 +236,7 @@ module.exports = {
   bunAotSqliteLibraryPath,
   bundledBunAotBinaryName,
   isBundledBunAotRuntimeRequired,
+  isUnpackedBuild,
   resolveBundledBunAotCliVersion,
   resolveConfiguredBundledBunAotSourcePath,
   stageBundledBunAotRuntime,

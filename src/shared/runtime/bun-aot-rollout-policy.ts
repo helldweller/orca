@@ -5,8 +5,8 @@ export type BunAotRolloutPlatform = (typeof BUN_AOT_ROLLOUT_PLATFORMS)[number]
 
 export const BUN_AOT_POLICY_MAX_BYTES = 8 * 1024
 
-/** Dormant until widened via `config/bun-aot-policy/v2/{next,stable}.json` or a subsequent release. */
-export const BUN_AOT_RUNTIME_DEFAULT_ROLLOUT_PERCENT = 0
+/** Fork: no policy is read, so everyone who has not opted out runs the packaged runtime. */
+export const BUN_AOT_RUNTIME_DEFAULT_ROLLOUT_PERCENT = 100
 
 export type BunAotRolloutPolicy = {
   revision: number
@@ -29,19 +29,15 @@ export const BUN_AOT_STAGED_HELPERS = [
   'macos-daemon',
   'macos-computer-sidecar',
   'terminal-daemon',
-  'linux-daemon-v3',
-  'macos-daemon-v3',
-  'windows-daemon-v3',
+  'linux-daemon-v4',
+  'macos-daemon-v4',
+  'windows-daemon-v4',
   // The server on SSH Linux hosts, whatever the desktop's own platform.
   'linux-server',
+  // The same server on arm64 hosts, which ramp apart.
+  'linux-server-arm64',
   // That server's terminals, once it runs on Bun itself.
   'linux-server-daemon',
-  // The program that runs hook and browser relays in WSL distros.
-  'guest-helpers',
-  // The same program's tasks that work on the user's agent settings and accounts there.
-  'guest-data-helpers',
-  // Its tasks that move the user's conversations into the shared folder.
-  'guest-history-helpers',
   // Not a Bun helper: xterm's faster parser for terminals that Node runs.
   'node-terminal-fast-path'
 ] as const
@@ -52,14 +48,12 @@ export type BunAotStagedHelper = (typeof BUN_AOT_STAGED_HELPERS)[number]
 export const BUN_AOT_HELPERS_OFF_WITHOUT_POLICY: ReadonlySet<BunAotStagedHelper> = new Set([
   'macos-daemon',
   'terminal-daemon',
-  'linux-daemon-v3',
-  'macos-daemon-v3',
-  'windows-daemon-v3',
+  'linux-daemon-v4',
+  'macos-daemon-v4',
+  'windows-daemon-v4',
   'linux-server',
+  'linux-server-arm64',
   'linux-server-daemon',
-  'guest-helpers',
-  'guest-data-helpers',
-  'guest-history-helpers',
   'node-terminal-fast-path'
 ])
 

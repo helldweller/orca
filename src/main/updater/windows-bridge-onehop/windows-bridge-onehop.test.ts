@@ -3,6 +3,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { UpdateInfo } from 'electron-updater'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { setAppEnvironment } from '#shared/app-lifecycle/app-environment'
+import { createDetachedNativeSettingsProjection } from '../../core-desktop/native-settings-projection'
+import { mainProcessState } from '../../startup/main-process-state'
+import { runWindowsBridgeOneHopStartup } from './startup'
 import {
   evaluateOneHopEligibility,
   oneHopStateFilePath,
@@ -11,6 +15,15 @@ import {
   writeOneHopState,
   type OneHopEligibilityInput
 } from './trigger'
+
+const feeds = vi.hoisted((): string[] => [])
+vi.mock('electron', () => ({ app: { getVersion: () => '1.4.326', once: () => {}, off: () => {} } }))
+vi.mock('../releases/resolve-default-release-feed', () => ({
+  resolveDefaultReleaseFeed: async () => {
+    feeds.push('stock Orca')
+    return null
+  }
+}))
 
 const tempDirs: string[] = []
 async function makeTempDir(): Promise<string> {
@@ -137,4 +150,16 @@ describe('validateOneHopUpdateInfo', () => {
       )
     ).toBe('team-policy-disallowed')
   })
+})
+
+// Fork: the bridge installs stock Orca, and it runs before the window's updater applies the fork's ban.
+it('never starts on a first launch after an old Windows build', async () => {
+  const dir = await makeTempDir()
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the profile folder is read here.
+  setAppEnvironment({ getPath: () => dir } as never)
+  mainProcessState.nativeSettings = createDetachedNativeSettingsProjection(dir)
+  expect(await runWindowsBridgeOneHopStartup('1.4.306')).toBe('continue')
+  mainProcessState.nativeSettings = null
+  expect(feeds).toEqual([])
+  expect(await readOneHopState(dir)).toBeNull()
 })

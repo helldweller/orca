@@ -1195,7 +1195,7 @@ module.exports = {
     artifactName: isLinuxArm64Release ? 'orca-linux-arm64.${ext}' : 'orca-linux.${ext}'
   },
   deb: {
-    packageName: 'orca-ide-self-hosted',
+    packageName: 'orca-ide',
     artifactName: 'orca-ide_${version}_${arch}.${ext}',
     // Headless Chromium still needs display service; orca serve starts packaged Xvfb when available (ensure-virtual-display.ts).
     depends: [
@@ -1212,17 +1212,10 @@ module.exports = {
     afterInstall: 'resources/linux/packaging/after-install.sh',
     afterRemove: 'resources/linux/packaging/after-remove.sh',
     // Why: only an AppImage's files can vanish under a running daemon (see appimage-node-runtime.cjs).
-    fpm: [
-      ...appImageNodeRuntimeFpmArgs,
-      ...appImageServeLauncherFpmArgs,
-      '--conflicts',
-      'orca-ide',
-      '--replaces',
-      'orca-ide'
-    ]
+    fpm: [...appImageNodeRuntimeFpmArgs, ...appImageServeLauncherFpmArgs]
   },
   rpm: {
-    packageName: 'orca-ide-self-hosted',
+    packageName: 'orca-ide',
     artifactName: 'orca-ide-${version}.${arch}.${ext}',
     // Why: see deb depends. RPM distros ship Xvfb as xorg-x11-server-Xvfb (there
     // is no `xvfb` package), so the name differs from the deb here.
@@ -1243,8 +1236,6 @@ module.exports = {
     fpm: [
       ...appImageNodeRuntimeFpmArgs,
       ...appImageServeLauncherFpmArgs,
-      '--conflicts',
-      'orca-ide',
       '--rpm-rpmbuild-define=_build_id_links none'
     ]
   },

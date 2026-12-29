@@ -9,14 +9,19 @@ import {
 export function managedServerUpdateDeps(userDataPath: string): ManagedServerUpdateDeps {
   const registry = requireManagedOrcadTargetStore()
   const appVersion = getAppEnvironment().getVersion()
+  const finishInterruptedUpdate = async (environmentId: string): Promise<void> => {
+    const { finishAnsweringManagedOrcadUpdate } =
+      await import('../../managed-server/lifecycle/orcad-managed-update-finish')
+    await finishAnsweringManagedOrcadUpdate(userDataPath, environmentId)
+  }
   return {
     // Fork: connecting never replaces a server that runs stock Orca; Update in its settings still does.
-    autoUpdate: async () => ({ outcome: 'skipped', reason: 'other-build' }),
-    finishInterruptedUpdate: async (environmentId) => {
-      const { finishAnsweringManagedOrcadUpdate } =
-        await import('../../managed-server/lifecycle/orcad-managed-update-finish')
-      await finishAnsweringManagedOrcadUpdate(userDataPath, environmentId)
+    // It only records an earlier update whose new server already answers, or Update stays refused.
+    autoUpdate: async (environmentId) => {
+      await finishInterruptedUpdate(environmentId)
+      return { outcome: 'skipped', reason: 'other-build' }
     },
+    finishInterruptedUpdate,
     // Re-read the store: caller snapshots may predate an overlapping check's failure.
     recordedUpdateFailure: (target) => {
       const failure = (registry.getTarget(target.id) ?? target).managedServerUpdateFailure

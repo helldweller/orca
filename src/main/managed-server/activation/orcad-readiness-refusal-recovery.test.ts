@@ -2,8 +2,12 @@
 // the old run to the startup deadline did: same answer, journal and fence, and no other command.
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type * as ExecCommandModule from '../../ssh/remote-exec/remote-exec-command'
+import { setAppEnvironment } from '#shared/app-lifecycle/app-environment'
+import { managedServerUpdateDeps } from '../../ssh/host-server/managed-server-update-deps'
 import { getRemoteHostPlatform } from '../../ssh/remote-host/ssh-remote-platform'
+import { setSshTargetRegistryStore } from '../../ssh/targets/ssh-target-registry'
 import type * as InstallLockModule from '../install/remote-install-lock'
+import type * as RuntimeContextModule from '../lifecycle/orcad-managed-runtime-context'
 import { RemoteInstallLockBusyError } from '../install/remote-install-lock'
 import type { OrcadHostTransport } from '../install/orcad-host-transport'
 import { FakeOrcadHost, NEW, OLD } from './orcad-activation-host-test-harness'
@@ -46,6 +50,14 @@ vi.mock('../install/remote-install-lock', async (original) => ({
       throw new RemoteInstallLockBusyError(args[1], 0)
     }
   }
+}))
+vi.mock('../lifecycle/orcad-managed-lifecycle', () => ({
+  withManagedOrcadLifecycle: (_userData: string, _id: string, run: (managed: unknown) => unknown) =>
+    run({ environment: {}, deployment: { remotePort: slot.port } })
+}))
+vi.mock('../lifecycle/orcad-managed-runtime-context', async (original) => ({
+  ...(await original<typeof RuntimeContextModule>()),
+  resolveLinkedOrcadContext: async () => ({ ...slot, connection: slot.conn })
 }))
 
 const START = 1_000_000
@@ -207,6 +219,33 @@ it('finishes an answering update without stopping or starting a server', async (
   expect([...host.alive]).toEqual([HUNG])
   expect(host.commands.filter((command) => /kill -(TERM|KILL)|nohup/u.test(command))).toEqual([])
 })
+
+// Fork: an SSH connect updates nothing, so it is also where an interrupted update gets recorded.
+it.each([
+  { answers: true, active: HUNG, unfinished: false },
+  { answers: false, active: OLD, unfinished: true }
+])(
+  'an SSH connect only records an interrupted update, and only if its server answers: $answers',
+  async ({ answers, active, unfinished }) => {
+    const host = interruptedStart()
+    if (answers) {
+      host.hung.clear()
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the version is read here.
+    setAppEnvironment({ getVersion: () => '1.4.0' } as never)
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the store is only required to exist here.
+    setSshTargetRegistryStore({ getTarget: () => undefined } as never)
+    const outcome = await managedServerUpdateDeps('/nowhere').autoUpdate('ssh-host', {
+      failedBefore: () => false,
+      onUpdating: () => {}
+    })
+    setSshTargetRegistryStore(null)
+    expect(outcome).toEqual({ outcome: 'skipped', reason: 'other-build' })
+    expect([host.activeVersion(), host.journal !== null]).toEqual([active, unfinished])
+    expect([...host.alive]).toEqual([HUNG])
+    expect(host.commands.filter((command) => /kill -(TERM|KILL)|nohup/u.test(command))).toEqual([])
+  }
+)
 
 it.each([
   ['another desktop holds the lock', (host: FakeOrcadHost) => (host.fenceFresh = true)],

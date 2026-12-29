@@ -10,6 +10,7 @@ Orca bots get Slack messages through Orca Cloud, whose connector service isn't i
 - While the switch is on, Orca never falls back to Orca Cloud: if your server fails, you see an error.
 - Slack's Allow once, Reject and Stop buttons require a build of this fork.
 - In-app updates are always off: they would install regular Orca. Connecting over SSH doesn't update the Orca server there.
+- Packages carry their own `orca-runtime`, built from this fork's code. It runs the command line and background helpers. This fork never downloads or runs the prebuilt ones from regular Orca. Settings › Experimental › Bun AOT runtime turns it off.
 
 **What you give up**
 

@@ -250,6 +250,11 @@ const worktreeCowCloneExtraResource = {
   to: 'bin',
   filter: ['orca-worktree-cow-clone']
 }
+/** `--dir`, which makes an app folder and nothing to install. */
+function isUnpackedBuild({ targets = [] }) {
+  return targets.length > 0 && targets.every(({ name }) => name === 'dir')
+}
+
 function createPlatformRustHelperResources(platform) {
   const exe = platform === 'win32' ? '.exe' : ''
   return [
@@ -547,7 +552,9 @@ module.exports = {
     assertBundledRipgrepInstalled()
     assertBundledBunAotRuntimeReady(
       context.electronPlatformName,
-      normalizeElectronArchitecture(context.arch)
+      normalizeElectronArchitecture(context.arch),
+      process.env,
+      isUnpackedBuild(context)
     )
     assertProcessHostOutputBuilt()
     assertOrcadTemplateBuilt()
@@ -744,7 +751,8 @@ module.exports = {
     const bundledBunAotPath = stageBundledBunAotRuntime({
       resourcesDir,
       platform: context.electronPlatformName,
-      arch: packagedArch
+      arch: packagedArch,
+      unpacked: isUnpackedBuild(context)
     })
     // Gate native glibc floor after pruning foreign CPU variants; GLIBC_2.34 once broke Ubuntu 20.04 startup (#9902).
     let appImageNodeRuntime = null

@@ -94,6 +94,7 @@ const {
   BUNDLED_BUN_AOT_MAC_SIGN_IGNORE,
   bunAotSqliteLibraryPath,
   assertBundledBunAotRuntimeReady,
+  isUnpackedBuild,
   stageBundledBunAotRuntime,
   verifyBundledBunAotRuntimeSmoke
 } = require('./bundled-bun-aot-runtime.cjs')
@@ -250,11 +251,6 @@ const worktreeCowCloneExtraResource = {
   to: 'bin',
   filter: ['orca-worktree-cow-clone']
 }
-/** `--dir`, which makes an app folder and nothing to install. */
-function isUnpackedBuild({ targets = [] }) {
-  return targets.length > 0 && targets.every(({ name }) => name === 'dir')
-}
-
 function createPlatformRustHelperResources(platform) {
   const exe = platform === 'win32' ? '.exe' : ''
   return [

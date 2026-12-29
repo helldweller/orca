@@ -2,19 +2,27 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, onTestFinished } from 'vitest'
-import { stageBundledBunAotRuntime } from '../../bundled-bun-aot-runtime.cjs'
+import { isUnpackedBuild, stageBundledBunAotRuntime } from '../../bundled-bun-aot-runtime.cjs'
 
 it('fails a package without its own orca-runtime unless that is asked for', () => {
   const resourcesDir = mkdtempSync(join(tmpdir(), 'orca-package-'))
   onTestFinished(() => rmSync(resourcesDir, { recursive: true, force: true }))
-  const stage = (env, unpacked) =>
-    stageBundledBunAotRuntime({ resourcesDir, platform: 'linux', arch: 'x64', env, unpacked })
+  const stage = (env, targets = [{ name: 'deb' }]) => {
+    const unpacked = isUnpackedBuild({ targets })
+    return stageBundledBunAotRuntime({
+      resourcesDir,
+      platform: 'linux',
+      arch: 'x64',
+      env,
+      unpacked
+    })
+  }
   for (const forgotten of [{}, { ORCA_REQUIRE_BUNDLED_BUN_AOT_RUNTIME: '' }]) {
     expect(() => stage(forgotten)).toThrow('needs its own orca-runtime')
   }
   expect(stage({ ORCA_REQUIRE_BUNDLED_BUN_AOT_RUNTIME: '0' })).toBeNull()
-  // `build:unpack` makes an app folder for development.
-  expect(stage({}, true)).toBeNull()
+  // `build:unpack` runs electron-builder with `--dir`, which lists no targets.
+  expect(stage({}, [])).toBeNull()
 
   const source = join(resourcesDir, 'built')
   mkdirSync(join(resourcesDir, 'runtime'))

@@ -224,6 +224,11 @@ function verifyBundledBunAotRuntimeSmoke(
   )
 }
 
+/** `--dir` makes an app folder and nothing to install: electron-builder lists no targets then. */
+function isUnpackedBuild({ targets }) {
+  return targets?.length === 0
+}
+
 module.exports = {
   BUNDLED_BUN_AOT_MAC_SIGN_IGNORE,
   BUNDLED_BUN_AOT_RESOURCE_SEGMENTS,
@@ -231,6 +236,7 @@ module.exports = {
   bunAotSqliteLibraryPath,
   bundledBunAotBinaryName,
   isBundledBunAotRuntimeRequired,
+  isUnpackedBuild,
   resolveBundledBunAotCliVersion,
   resolveConfiguredBundledBunAotSourcePath,
   stageBundledBunAotRuntime,

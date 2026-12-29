@@ -22,7 +22,7 @@ With the switch off, packaged builds use Orca Cloud as usual. Development builds
 
 Early version, based on Orca v1.4.326. Builds of this fork, the systems they run on and install steps are on the [latest release page](https://github.com/helldweller/orca/releases/latest). For other systems, [build from source](docs/development.md). Download links further down are for regular Orca.
 
-The Linux package keeps regular Orca's name, `orca-ide`. Orca has no APT repository yet. If one appears and you add it, `apt upgrade` would replace this build, so pin the package first:
+The Linux package keeps regular Orca's name, `orca-ide`. Orca has no APT repository yet. If one appears and you add it, `apt upgrade` can replace this build once that repository has a newer version, so pin the package first:
 
 ```
 # /etc/apt/preferences.d/orca
@@ -31,7 +31,7 @@ Pin: origin downloads.orca.dev
 Pin-Priority: -1
 ```
 
-The address comes from Orca's own publishing script and may change. Use the host from the repository you add.
+The address comes from Orca's own publishing script and may change. Use the host from the repository you add. For RPM, exclude `orca-ide` in `dnf` (`excludepkgs=orca-ide`) or lock it in `zypper` (`zypper addlock orca-ide`).
 
 All changes, from a clone of this fork:
 

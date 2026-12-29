@@ -27,7 +27,10 @@ const sent = vi.hoisted((): string[] => [])
 vi.mock('../../bun-runtime/bun-aot-staged-rollout', () => ({
   getActiveStagedHelperPolicy: () => ({
     revision: 4,
-    helpers: { 'linux-server': { rolloutPercent: 100 } }
+    helpers: {
+      'linux-server': { rolloutPercent: 100 },
+      'linux-server-arm64': { rolloutPercent: 100 }
+    }
   })
 }))
 // The host: stock Orca's Bun server is already installed on it, and what is deployed is recorded.
@@ -146,48 +149,52 @@ describe("while Orca's remote policy turns on its own downloaded Bun server", ()
     userData = await mkdtemp(join(tmpdir(), 'fork-managed-update-'))
     forkDir = join(userData, 'fork-server')
     // Stock Orca of the same version left its download in the profile both share.
-    const stock = join(userData, 'bun-linux-server', '1.4.324')
-    await mkdir(join(stock, 'slot'), { recursive: true })
     await mkdir(forkDir)
     await writeFile(join(forkDir, '.version'), FORK)
-    await writeFile(join(stock, 'server.tar.zst'), 'x')
-    await writeFile(
-      join(stock, 'server.json'),
-      JSON.stringify({
-        version: STOCK_BUN,
-        bunVersion: '1.3.0',
-        slotPath: 'orca-server/orcad',
-        packedBytes: 1,
-        unpackedBytes: 1,
-        unpackedSha256: 'a'.repeat(64)
-      })
-    )
+    for (const dir of ['bun-linux-server', 'bun-linux-server-arm64']) {
+      const stock = join(userData, dir, '1.4.324')
+      await mkdir(join(stock, 'slot'), { recursive: true })
+      await writeFile(join(stock, 'server.tar.zst'), 'x')
+      await writeFile(
+        join(stock, 'server.json'),
+        JSON.stringify({
+          version: STOCK_BUN,
+          bunVersion: '1.3.0',
+          slotPath: 'orca-server/orcad',
+          packedBytes: 1,
+          unpackedBytes: 1,
+          unpackedSha256: 'a'.repeat(64)
+        })
+      )
+    }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these are the only members the choice reads.
     setAppEnvironment({ getPath: () => userData, getVersion: () => '1.4.324' } as never)
     startLinuxServerSelection({
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the selection reads only settings.
       store: { getSettings: () => ({}) } as never,
       userDataPath: userData,
-      appVersion: '1.4.324',
-      isAdmittedByRollout: () => true
+      appVersion: '1.4.324'
     })
   })
   afterEach(() => rm(userData, { recursive: true, force: true }))
 
-  const target = () =>
+  const target = (runtime = 'linux-x64-glibc') =>
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the faked installs never use the connection.
     ({
       conn: { getTarget: () => ({ id: 'host', label: 'host' }) },
       host: { os: 'linux', pathSeparator: '/' },
       remoteHome: '/home/qa',
-      target: 'linux-x64-glibc',
+      target: runtime,
       localOrcadDir: forkDir
     }) as never
 
-  it('sends this build to an SSH host on Update', async () => {
-    await deployOrcadForHost(target())
-    expect(sent).toEqual([forkDir])
-  })
+  it.each(['linux-x64-glibc', 'linux-arm64-glibc'])(
+    'sends this build to an SSH %s host on Update',
+    async (runtime) => {
+      await deployOrcadForHost(target(runtime))
+      expect(sent).toEqual([forkDir])
+    }
+  )
 
   it.each(['connect', 'update', 'force'] as const)(
     'keeps this build on a WSL host on %s',

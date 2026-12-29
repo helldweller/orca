@@ -13,10 +13,19 @@ import { readLocalFullVersion } from '../install/remote-versioned-install'
 
 export type ManagedOrcadAutoUpdateOutcome =
   | { outcome: 'skipped'; reason: ManagedOrcadAutoUpdateSkip }
+  /** This build never became ready on this host, twice. */
+  | { outcome: 'skipped'; reason: 'start-failed'; detail: string }
   | { outcome: 'updated'; activeVersion: string }
   | { outcome: 'deferred'; code: string; reason: string }
   /** Candidate rejection or update failure; consult host state before assuming the incumbent serves. */
-  | { outcome: 'failed'; reason: string }
+  | {
+      outcome: 'failed'
+      reason: string
+      /** An earlier update never finished, so this one did not start. */
+      interrupted?: true
+      /** The host stays locked until recovery settles this update. */
+      hostLocked?: true
+    }
 
 const WAITING_CODES: ReadonlySet<string> = new Set<
   OrcadUpdateDeferCode | typeof ORCAD_ACTIVATION_FENCE_BUSY_CODE

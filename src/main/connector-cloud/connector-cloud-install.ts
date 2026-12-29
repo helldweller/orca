@@ -85,7 +85,7 @@ export function createConnectorCloud({
     return null
   }
   const environment = getAppEnvironment()
-  const purposes = new ConnectorBotPurposes({ bots: () => store.getBots?.() ?? [] })
+  const purposes = new ConnectorBotPurposes({ bots: () => store.getBots() })
   // A share or a bot's edit is a bot write; a SOUL.md edit alone is read on the next one.
   runtime.onBotsWritten(() => void purposes.refresh())
   installConnectorStopCoverage(
@@ -136,7 +136,7 @@ export function createConnectorCloud({
   })
   // Batches held when Orca last quit go out when due.
   prWaker.resume()
-  if ((store.getBots?.() ?? []).length > 0) {
+  if (store.getBots().length > 0) {
     setImmediate(() => {
       try {
         if (backfillOpaqueSlackPlaces(store) > 0) {
@@ -149,7 +149,7 @@ export function createConnectorCloud({
   }
   const muteDeps = threadMuteDeps(runtime, store)
   function botInventory() {
-    const bots = store.getBots?.() ?? []
+    const bots = store.getBots()
     const enabled = runtime.bots.enabled()
     const features = runtime.getConnectorCloud()?.cloudFeatures() ?? null
     return {
@@ -197,7 +197,7 @@ export function createConnectorCloud({
           runtime.machineNameReady(),
           purposes.refresh(),
           google.refresh(),
-          (store.getBots?.() ?? []).some((bot) => bot.github)
+          store.getBots().some((bot) => bot.github)
             ? gitHubInstallations.firstAnswer(FIRST_GITHUB_ANSWER_WAIT_MS)
             : undefined
         ])
@@ -208,14 +208,14 @@ export function createConnectorCloud({
         runTriggerDelivery(
           {
             automations: store.listAutomations(),
-            bots: store.getBots?.() ?? [],
+            bots: store.getBots(),
             webhook: (call, event) => webhooks.receive(call, event),
             run: (id, event) => runtime.runAutomationForEvent(id, event)
           },
           delivery
         ),
       turnAutomations: (entries) =>
-        turnAutomations(store.listAutomations(), store.getBots?.() ?? [], entries, {
+        turnAutomations(store.listAutomations(), store.getBots(), entries, {
           takes: (id, event) =>
             takingAutomation(store, id, event) !== null && !eventRun(store, id, event),
           run: (id, event, inTurn) => runtime.runAutomationForEvent(id, event, inTurn)
@@ -274,7 +274,7 @@ export function createConnectorCloud({
       },
       wantsConnection: () =>
         hostNeedsConnector(
-          store.getBots?.() ?? [],
+          store.getBots(),
           connectorTriggers(store.listAutomations(), (hookId) => webhooks.pausing(hookId))
         ),
       onHelloInputsChanged: (listener) => {

@@ -511,6 +511,9 @@ module.exports = {
     'out/main/computer-sidecar.js',
     'out/main/parcel-watcher-process-entry.js',
     'out/main/orcad/orcad-local-serve-selection-entry.js',
+    'out/main/orcad/instance-lock/orcad-instance-lock.js',
+    'out/main/orcad/instance-lock/orcad-instance-lock-record.js',
+    'out/main/orcad/instance-lock/orcad-process-start-time.js',
     'out/main/orcad/instance-lock/orcad-stale-lock-reclaim.js',
     'out/main/orcad/profile-state/orcad-host-identity-reset.js',
     'out/main/managed-server/orcad-serve-update-runtime.js',
@@ -1026,8 +1029,8 @@ module.exports = {
         rank: 'Alternate'
       }))
     ],
-    // Set for ONNX Runtime (#22690, #39135), now gone; transcribe-cpp needs 11.0, Electron 12.0. Kept until
-    // Kelvin decides. The update-manifest gate reads this from Info.plist.
+    // Set for ONNX Runtime (#22690, #39135), now gone; transcribe-cpp needs 11.0, Electron 12.0. Not lowered
+    // since. The update-manifest gate reads this from Info.plist.
     minimumSystemVersion: '13.4',
     icon: 'resources/build/icon.icns',
     entitlements: 'resources/build/entitlements.mac.plist',
@@ -1192,7 +1195,7 @@ module.exports = {
     artifactName: isLinuxArm64Release ? 'orca-linux-arm64.${ext}' : 'orca-linux.${ext}'
   },
   deb: {
-    packageName: 'orca-ide',
+    packageName: 'orca-ide-self-hosted',
     artifactName: 'orca-ide_${version}_${arch}.${ext}',
     // Headless Chromium still needs display service; orca serve starts packaged Xvfb when available (ensure-virtual-display.ts).
     depends: [
@@ -1209,10 +1212,17 @@ module.exports = {
     afterInstall: 'resources/linux/packaging/after-install.sh',
     afterRemove: 'resources/linux/packaging/after-remove.sh',
     // Why: only an AppImage's files can vanish under a running daemon (see appimage-node-runtime.cjs).
-    fpm: [...appImageNodeRuntimeFpmArgs, ...appImageServeLauncherFpmArgs]
+    fpm: [
+      ...appImageNodeRuntimeFpmArgs,
+      ...appImageServeLauncherFpmArgs,
+      '--conflicts',
+      'orca-ide',
+      '--replaces',
+      'orca-ide'
+    ]
   },
   rpm: {
-    packageName: 'orca-ide',
+    packageName: 'orca-ide-self-hosted',
     artifactName: 'orca-ide-${version}.${arch}.${ext}',
     // Why: see deb depends. RPM distros ship Xvfb as xorg-x11-server-Xvfb (there
     // is no `xvfb` package), so the name differs from the deb here.
@@ -1233,6 +1243,8 @@ module.exports = {
     fpm: [
       ...appImageNodeRuntimeFpmArgs,
       ...appImageServeLauncherFpmArgs,
+      '--conflicts',
+      'orca-ide',
       '--rpm-rpmbuild-define=_build_id_links none'
     ]
   },

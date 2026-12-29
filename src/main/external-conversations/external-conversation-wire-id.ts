@@ -6,7 +6,7 @@ import type {
   AgentJournalPromptOption,
   AgentJournalRenderItem
 } from '#shared/agent-session/journal/agent-session-journal-types'
-import { CONNECTOR_PROMPT_LIMITS } from '../../shared/connectors/connector-cloud-contract'
+import { CONNECTOR_PROMPT_LIMITS } from '#shared/connectors/connector-cloud-contract'
 
 export const fitsConnectorId = (id: string): boolean =>
   id.length > 0 && id.length <= CONNECTOR_PROMPT_LIMITS.maxOpaqueIdLength
@@ -19,7 +19,7 @@ export function connectorWireId(id: string): string {
 const approvalOptionKey = randomBytes(32)
 
 export function approvalOptionId(
-  { itemId, revision }: AgentJournalRenderItem,
+  { itemId, revision }: Pick<AgentJournalRenderItem, 'itemId' | 'revision'>,
   { executionCommand, executionCwd }: AgentJournalApprovalItem,
   { id, intent }: AgentJournalPromptOption
 ): string {

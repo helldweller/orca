@@ -184,10 +184,7 @@ export async function runBunAotBootPreparation(options: {
   startLinuxServerSelection({
     store,
     userDataPath,
-    appVersion,
-    isAdmittedByRollout: () =>
-      evaluateStoreBunAotRollout(store, getActiveBunAotRolloutPolicy(userDataPath, appVersion))
-        .enabled
+    appVersion
   })
   const enrollment = decision.enrollment === 'off' ? undefined : decision.enrollment
   const boot = await initializeInstalledBunAotRuntime({

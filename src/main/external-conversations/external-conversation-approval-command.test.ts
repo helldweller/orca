@@ -14,7 +14,7 @@ import { connectorSnapshot } from '../connector-cloud/connector-snapshot'
 import { AnsweredPrompts } from './external-conversation-answered-prompts'
 import { chatPaneKey, type ChatNews, type ConversationChat } from './external-conversation-chat'
 import { answerChatPrompt, pendingChatPrompt } from './external-conversation-chat-prompts'
-import { connectorWireId } from './external-conversation-wire-id'
+import { approvalOptionId, connectorWireId } from './external-conversation-wire-id'
 
 const custom = vi.hoisted(() => ({ enabled: true }))
 vi.mock('../connector-cloud/custom-connector-server', () => ({
@@ -62,7 +62,7 @@ function approvalChat(body: AgentJournalApprovalItem, revision = 3) {
     publishedWork: () => ({ actionablePrompts: [item] }),
     mutations: { respondToPrompt }
   } as unknown as ConversationChat
-  return { chat, respondToPrompt }
+  return { chat, item, respondToPrompt }
 }
 
 function approval(body: AgentJournalApprovalItem, revision = 3) {
@@ -108,6 +108,26 @@ function codexApproval(params: Record<string, unknown>, method = codexMethod) {
 }
 
 describe('self-hosted Slack approval commands', () => {
+  it('keeps a command with a redacted credential in Orca', async () => {
+    const token = 'xoxe.xoxb-123456789012345678901234'
+    const body = claudeBody(undefined, { command: `printf '%s' '${token}'` })
+    const { chat, item } = approvalChat(body)
+    const prompt = pendingChatPrompt(chat, link)
+    expect(prompt).toMatchObject({
+      kind: 'unsupported',
+      promptId: 'prompt-1',
+      text: expect.stringContaining('[Slack token removed]')
+    })
+    expect(JSON.stringify(prompt)).not.toContain(token)
+    await expect(
+      answerChatPrompt(chat, link, {
+        promptId: item.itemId,
+        optionId: approvalOptionId(item, body, body.options[0]!),
+        signal: new AbortController().signal
+      })
+    ).resolves.toEqual({ outcome: 'refused', reason: 'option_not_offered' })
+  })
+
   it('uses the captured Claude request even when its command is in the description or beside a different code block', () => {
     const inline = approval(claudeBody('Create empty probe file. Run touch c9-probe-fg.txt.'))
     expect(inline.summary).toBe('Create empty probe file. Run touch c9-probe-fg.txt.')

@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 import { setAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { setSecretStore } from '#shared/secure-storage/secret-store'
+import { botHomeFolder } from '../bots/workspaces/bot-home'
 import { setMainHttpClient } from '../network/http-client'
 import { initializeTeamCapabilities } from '../orca-profiles/cloud-auth/initialize-team-capabilities'
 import { getOrcaCloudAuthConfig } from '../orca-profiles/cloud-auth/profile-cloud-auth-config'
@@ -23,6 +24,7 @@ import { startDesktopPushService } from '../startup/cloud-startup/main-process-p
 import { mainProcessState } from '../startup/main-process-state'
 import { createConnectorCloud } from './connector-cloud-install'
 import { ConnectorTurnEvents } from './connector-turn-events'
+import { fakeSeam } from './fake-connector-seam.test-fixture'
 import {
   checkCustomConnectorServer,
   customConnectorListFacts,
@@ -49,6 +51,7 @@ const settingsFile = () => join(home.dir, '.orca', 'custom-connector-server.enc'
 
 let requests: { url: string; token: string | null }[] = []
 let refusesToken = false
+let quitting = false
 
 function signInToOrca(): void {
   vi.stubEnv('ORCA_CLOUD_API_URL', AUTH)
@@ -72,21 +75,25 @@ function signInToOrca(): void {
 }
 
 /** What a restart of Orca installs from the saved settings. */
-async function restartedConnector() {
+async function restartedConnector(bots: { id: string; folder: string }[] = []) {
   await loadCustomConnectorServer()
   const runtime = new OrcaRuntimeService()
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: createConnectorCloud reads only these until it connects, which these tests never do.
+  vi.spyOn(runtime, 'getExternalConversationSeam').mockReturnValue(fakeSeam().seam)
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: createConnectorCloud reads only these, and the hosts below only once it connects.
   const deps = {
     runtime,
     store: {
-      getBots: () => [],
+      getBots: () => bots,
       listAutomations: () => [],
       listAutomationRuns: () => [],
       getSettings: () => ({})
     },
     userDataPath: home.dir,
     kind: 'desktop',
-    isFenced: () => false
+    isFenced: () => quitting,
+    gitHubInstallations: { onChange: () => {} },
+    google: { refresh: async () => {}, works: () => false, onChange: () => {} },
+    webhooks: { pausing: () => false, helloAnswered: () => {}, onConfirmed: () => {} }
   } as unknown as Parameters<typeof createConnectorCloud>[0]
   return createConnectorCloud(deps)
 }
@@ -95,6 +102,7 @@ beforeEach(() => {
   home.dir = mkdtempSync(join(tmpdir(), 'orca-custom-connector-'))
   requests = []
   refusesToken = false
+  quitting = false
   vi.stubEnv('ORCA_CLOUD_API_URL', '')
   vi.stubEnv('ORCA_CLOUD_CLIENT_ID', '')
   vi.stubEnv('ORCA_CONNECTOR_URL', '')
@@ -312,6 +320,65 @@ describe('turned on', () => {
     })
     expect((await customConnectorServerState()).error).toContain(reason)
     expect(logged()).not.toContain(OWN_TOKEN)
+  })
+})
+
+describe('what a bot is for', () => {
+  const soul = () => join(botHomeFolder({ folder: 'reviewer' }), 'SOUL.md')
+
+  /** What the hellos say the bot is for, before and after a new SOUL.md, without repeats. */
+  async function helloPurposes(): Promise<unknown[]> {
+    const said: unknown[] = []
+    let polls = 0
+    const edited = Promise.withResolvers<void>()
+    setMainHttpClient({
+      fetch: async (url, init) => {
+        if (url.startsWith(AUTH)) {
+          return Response.json({ connectorToken: 'orca-connector-token', expiresAt: FAR_FUTURE })
+        }
+        if (url.endsWith('/hello')) {
+          said.push(JSON.parse(String(init?.body)).bots[0].botPurpose)
+          return Response.json({ helloRev: said.length })
+        }
+        if (!url.endsWith('/poll')) {
+          return new Response(null, { status: 204 })
+        }
+        if (++polls === 1) {
+          await edited.promise
+          return Response.json({ v: 1, serverNow: 1, holdMs: 5, deliveries: [] })
+        }
+        return new Promise((_, reject) =>
+          init?.signal?.addEventListener('abort', () => reject(new Error('aborted')))
+        )
+      },
+      proxySession: () => null
+    })
+    mkdirSync(join(soul(), '..'), { recursive: true })
+    writeFileSync(soul(), '# Reviewer\n\nReviews pull requests.\n')
+    const bot = { id: 'bot-1', name: 'Reviewer', folder: 'reviewer', agent: 'claude', members: [] }
+    const cloud = await restartedConnector([bot])
+    try {
+      cloud?.connect()
+      await cloud?.withConnection(async () => {
+        writeFileSync(soul(), '# Reviewer\n\nTriages flaky tests.\n')
+        edited.resolve()
+        await vi.waitFor(() => expect(said).toContain('Triages flaky tests.')).catch(() => {})
+      })
+    } finally {
+      quitting = true
+      cloud?.fence()
+    }
+    return [...new Set(said)]
+  }
+
+  it('goes to the owner’s own server, and again once SOUL.md says something else', async () => {
+    await saveCustomConnectorServer({ enabled: true, url: OWN, token: OWN_TOKEN })
+    expect(await helloPurposes()).toEqual(['Reviews pull requests.', 'Triages flaky tests.'])
+  })
+
+  it('stays out of Orca Cloud while sharing is off', async () => {
+    signInToOrca()
+    expect(await helloPurposes()).toEqual([undefined])
   })
 })
 

@@ -7,6 +7,7 @@ import type { Bot } from '#shared/bot-types'
 import { soulSpecialty } from '#shared/bot-roster'
 import { SerialRerun } from '#shared/concurrency/serial-rerun'
 import { botHomeFolder, localBotHomeFilesystem } from '../bots/workspaces/bot-home'
+import { customConnectorServer } from './custom-connector-server'
 
 export type ConnectorBotPurposesDeps = {
   bots: () => readonly Pick<Bot, 'id' | 'folder' | 'shares'>[]
@@ -52,9 +53,12 @@ export class ConnectorBotPurposes {
 
   private async read(): Promise<void> {
     // Only a shared bot's, while sharing is on: nobody else is shown it, and each read is a file.
-    const shared = teamSharingOn()
-      ? this.deps.bots().filter((bot) => (bot.shares?.length ?? 0) > 0)
-      : []
+    // The owner's own server gets every bot's.
+    const shared = customConnectorServer()
+      ? this.deps.bots()
+      : teamSharingOn()
+        ? this.deps.bots().filter((bot) => (bot.shares?.length ?? 0) > 0)
+        : []
     const read = this.deps.readSoul ?? readSoul
     const next = new Map<string, string>()
     for (const bot of shared) {

@@ -43,6 +43,7 @@ import {
 import type { AgentCard } from '../../shared/bots/sharing/agent-card-contract'
 import { agentCardOf } from '../../shared/bots/shared-with-me/shared-agent-card'
 import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
+import { customConnectorServer } from './custom-connector-server'
 
 const Place = lazyZodSchema(() => z.tuple([z.enum(['bot', 'bot-chat']), z.string().min(1)]))
 type Place = z.infer<typeof Place>
@@ -99,9 +100,9 @@ function sharedWith(shares: readonly BotShare[] | undefined): { sharedWith?: Con
   return people.length > 0 ? { sharedWith: people } : {}
 }
 
-// Only a shared bot's, so none while sharing is off.
+// Only a shared bot's, so none while sharing is off; the owner's own server gets every bot's.
 function purposeField(botPurpose: string | undefined): { botPurpose?: string } {
-  return botPurpose && teamSharingOn() ? { botPurpose } : {}
+  return botPurpose && (teamSharingOn() || customConnectorServer()) ? { botPurpose } : {}
 }
 
 // Only an agent the hello lists as shared: nobody else is shown it.

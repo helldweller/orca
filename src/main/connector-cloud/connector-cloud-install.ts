@@ -13,6 +13,7 @@ import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
 import { ConnectorCloud } from './connector-cloud'
 import { connectorLink } from './connector-link'
+import { customConnectorServer } from './custom-connector-server'
 import type { ConnectorGitHubInstallations } from './connector-github-installations'
 import type { ConnectorRuntimeKind } from './connector-machine'
 import { connectorBots, displayText, type ConnectorPlacesStore } from './connector-places'
@@ -188,6 +189,10 @@ export function createConnectorCloud({
       resetConversations: () => runtime.getExternalConversationSeam()?.resetAccount(),
       conversationHost: () => runtimeConversationHost(runtime),
       bots: () => {
+        if (customConnectorServer()) {
+          // Asked before each poll: nothing reports a SOUL.md edit, and the bot itself can make one.
+          void purposes.refresh()
+        }
         const { project, github } = botInventory()
         return project(github ? gitHubInstallations.ids() : [])
       },

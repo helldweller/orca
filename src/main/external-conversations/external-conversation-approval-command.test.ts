@@ -108,16 +108,16 @@ function codexApproval(params: Record<string, unknown>, method = codexMethod) {
 }
 
 describe('self-hosted Slack approval commands', () => {
-  it('keeps a command with a redacted credential in Orca', async () => {
-    const token = 'xoxe.xoxb-123456789012345678901234'
-    const body = claudeBody(undefined, { command: `printf '%s' '${token}'` })
+  const token = 'xoxe.xoxb-123456789012345678901234'
+  it.each([
+    ['command', { ...claudeBody(undefined, { command: `printf '%s' '${token}'` }) }],
+    ['folder', { ...claudeBody(), executionCwd: `/srv/${token}` }]
+  ])('names an approval with a credential in its %s but keeps it in Orca', async (_part, body) => {
     const { chat, item } = approvalChat(body)
-    const prompt = pendingChatPrompt(chat, link)
-    expect(prompt).toMatchObject({
-      kind: 'unsupported',
-      promptId: 'prompt-1',
-      text: expect.stringContaining('[Slack token removed]')
-    })
+    const prompt = approval(body)
+    expect(prompt.tool).toBe('Bash')
+    expect(prompt).not.toHaveProperty('command')
+    expect(prompt).not.toHaveProperty('cwd')
     expect(JSON.stringify(prompt)).not.toContain(token)
     await expect(
       answerChatPrompt(chat, link, {

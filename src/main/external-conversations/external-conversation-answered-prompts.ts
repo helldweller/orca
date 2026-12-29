@@ -139,7 +139,7 @@ export class AnsweredPrompts {
   refreshApproval = (sessionId: string): void => {
     const paneKey = chatPaneKey(sessionId)
     const shown = this.shown.get(paneKey)?.prompt
-    if (shown?.kind !== 'approval' && shown?.kind !== 'unsupported') {
+    if (shown?.kind !== 'approval') {
       return
     }
     const link = findLinkForPane(this.deps.store, paneKey)?.link

@@ -127,16 +127,13 @@ function approvalCommandNeedsRedaction(body: AgentJournalRenderItem['body']): bo
 }
 
 export function approvalTermsChanged(shown: PendingPrompt, latest: PendingPrompt | null): boolean {
-  if (!latest || latest.promptId !== shown.promptId) {
-    return false
-  }
-  if (latest.kind !== 'approval' || shown.kind !== 'approval') {
-    return latest.kind === 'approval' || shown.kind === 'approval'
-  }
   return (
-    latest.command !== shown.command ||
-    latest.cwd !== shown.cwd ||
-    JSON.stringify(latest.options) !== JSON.stringify(shown.options)
+    shown.kind === 'approval' &&
+    latest?.kind === 'approval' &&
+    latest.promptId === shown.promptId &&
+    (latest.command !== shown.command ||
+      latest.cwd !== shown.cwd ||
+      JSON.stringify(latest.options) !== JSON.stringify(shown.options))
   )
 }
 
@@ -200,10 +197,12 @@ export function pendingChatPrompt(
     : formatConnectorApprovalSummary(body, tool, {
         markdown: link.source !== 'telegram' && link.source !== 'imessage'
       })
-  if (custom && approvalCommandNeedsRedaction(original.body)) {
-    return { kind: 'unsupported', promptId, text: summary || tool }
-  }
-  const sendsCommand = custom && !body.personOnly && Boolean(body.executionCommand)
+  // Without its command, a connector server names the approval and leaves the answer to Orca.
+  const sendsCommand =
+    custom &&
+    !body.personOnly &&
+    Boolean(body.executionCommand) &&
+    !approvalCommandNeedsRedaction(original.body)
   return {
     kind: 'approval',
     promptId,

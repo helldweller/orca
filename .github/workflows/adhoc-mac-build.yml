@@ -1,5 +1,6 @@
 name: Fork macOS build
 
+# This repository allows only its own actions, so the steps use plain commands and .github/actions/keep-files.
 # Replaces upstream's workflow on this branch only, so that it can be dispatched. Ad-hoc signed, not notarized, never published: the files are run artifacts. Needs no secrets.
 on:
   workflow_dispatch:
@@ -24,6 +25,11 @@ on:
         required: false
         default: macos-15
         type: string
+      rehearse:
+        description: 'Only try the shared steps on Linux'
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -34,8 +40,51 @@ env:
   ORCA_BACKGROUND_LAUNCH: '1'
 
 jobs:
+  rehearse:
+    if: inputs.rehearse
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - &source
+        name: Checkout the released commit
+        run: |
+          git init -q .
+          git fetch -q --depth 1 "https://github.com/$GITHUB_REPOSITORY" "$SOURCE_SHA"
+          git checkout -q --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
+      - &node
+        name: Install Node.js 24
+        run: |
+          cd "$RUNNER_TEMP"
+          url=https://nodejs.org/dist/latest-v24.x
+          system="$(uname -s | tr '[:upper:]' '[:lower:]')-$(uname -m | sed 's/x86_64/x64/')"
+          curl -fsSL --retry 3 "$url/SHASUMS256.txt" | grep -E "node-v24[0-9.]+-$system\.tar\.gz$" > node.sum
+          file=$(awk '{print $2}' node.sum)
+          curl -fsSL --retry 3 -O "$url/$file"
+          shasum -a 256 -c node.sum
+          tar -xzf "$file"
+          echo "$RUNNER_TEMP/${file%.tar.gz}/bin" >> "$GITHUB_PATH"
+      - &pnpm
+        name: Install the pinned pnpm
+        run: |
+          npm install --global "$(node -p 'require("./package.json").packageManager.split("+")[0]')"
+          pnpm --version
+      - &tools
+        name: Get this branch's scripts
+        run: |
+          git init -q fork-check
+          git -C fork-check fetch -q --depth 1 "https://github.com/$GITHUB_REPOSITORY" "$GITHUB_SHA"
+          git -C fork-check checkout -q FETCH_HEAD -- .github/scripts/fork-mac-check.mjs .github/actions/keep-files
+      - run: |
+          node --check fork-check/.github/scripts/fork-mac-check.mjs
+          mkdir -p out-fork/inner && node --version | tee out-fork/node.txt out-fork/inner/node.txt
+      - uses: ./fork-check/.github/actions/keep-files
+        with:
+          name: rehearsal
+          path: out-fork
+
   build:
-    if: inputs.build_run == ''
+    if: inputs.build_run == '' && !inputs.rehearse
     strategy:
       fail-fast: false
       matrix:
@@ -43,18 +92,9 @@ jobs:
     runs-on: ${{ matrix.arch == 'x64' && 'macos-15-intel' || inputs.arm_runner }}
     timeout-minutes: 120
     steps:
-      - name: Checkout the released commit
-        uses: actions/checkout@v6
-        with:
-          ref: ${{ env.SOURCE_SHA }}
-          persist-credentials: false
-      - uses: pnpm/setup@v2
-        with:
-          install: false
-      - uses: actions/setup-node@v6
-        with:
-          node-version-file: package.json
-          package-manager-cache: false
+      - *source
+      - *node
+      - *pnpm
       - name: Install dependencies
         run: bash .github/scripts/install-desktop-dependencies.sh
       - uses: ./.github/actions/install-mobile-dependencies
@@ -99,31 +139,22 @@ jobs:
           ORCA_BUNDLED_BUN_AOT_RUNTIME: ${{ runner.temp }}/own/orca-runtime
           ORCA_REQUIRE_BUNDLED_BUN_AOT_RUNTIME: '1'
           NODE_OPTIONS: --max-old-space-size=4096
-      - uses: actions/upload-artifact@v7
+      - *tools
+      - uses: ./fork-check/.github/actions/keep-files
         with:
           name: mac-${{ matrix.arch }}
           path: out-fork
-          retention-days: 1
-          compression-level: 0
       # Checked on the same Mac: a second one may never come.
-      - uses: actions/checkout@v6
-        with:
-          path: fork-check
-          sparse-checkout: .github/scripts/fork-mac-check.mjs
-          sparse-checkout-cone-mode: false
-          persist-credentials: false
       - name: Check the app
         run: node fork-check/.github/scripts/fork-mac-check.mjs out-fork/*.dmg "$VERSION" check-out/app app
       - name: Check updates
         if: ${{ !cancelled() && hashFiles('fork-check/.github/scripts/fork-mac-check.mjs') != '' }}
         run: node fork-check/.github/scripts/fork-mac-check.mjs out-fork/*.dmg "$VERSION" check-out/updates updates
-      - uses: actions/upload-artifact@v7
-        if: ${{ !cancelled() }}
+      - uses: ./fork-check/.github/actions/keep-files
+        if: ${{ !cancelled() && hashFiles('fork-check/.github/actions/keep-files/index.js') != '' }}
         with:
           name: check-${{ matrix.arch }}
           path: check-out
-          retention-days: 1
-          if-no-files-found: ignore
 
   check:
     if: inputs.build_run != ''
@@ -138,26 +169,16 @@ jobs:
       contents: read
       actions: read
     steps:
-      - uses: actions/checkout@v6
-        with:
-          sparse-checkout: .github/scripts/fork-mac-check.mjs
-          sparse-checkout-cone-mode: false
-          persist-credentials: false
-      - uses: actions/setup-node@v6
-        with:
-          node-version: 24
-          package-manager-cache: false
-      - uses: actions/download-artifact@v8
-        with:
-          name: mac-${{ matrix.arch }}
-          path: out-fork
-          run-id: ${{ inputs.build_run || github.run_id }}
-          github-token: ${{ github.token }}
-      - run: node .github/scripts/fork-mac-check.mjs out-fork/*.dmg "$VERSION" check-out ${{ matrix.part }}
-      - uses: actions/upload-artifact@v7
-        if: always()
+      - *node
+      - *tools
+      - name: Get the packages
+        run: gh run download "$BUILD_RUN" --repo "$GITHUB_REPOSITORY" --name mac-${{ matrix.arch }} --dir out-fork
+        env:
+          BUILD_RUN: ${{ inputs.build_run }}
+          GH_TOKEN: ${{ github.token }}
+      - run: node fork-check/.github/scripts/fork-mac-check.mjs out-fork/*.dmg "$VERSION" check-out ${{ matrix.part }}
+      - uses: ./fork-check/.github/actions/keep-files
+        if: ${{ !cancelled() }}
         with:
           name: check-${{ matrix.arch }}-${{ matrix.part }}
           path: check-out
-          retention-days: 1
-          if-no-files-found: ignore

@@ -1,0 +1,12 @@
+name: Keep files
+description: Keeps a folder as a run artifact for a day. This repository allows only its own actions, so it can't use actions/upload-artifact.
+inputs:
+  name:
+    description: Artifact name
+    required: true
+  path:
+    description: Folder to keep
+    required: true
+runs:
+  using: node24
+  main: index.js

@@ -114,10 +114,10 @@ const ORCA_WORDED_AGENTS = new Set(['claude', 'codex', 'pi'])
 // Options travel by position: a journal option id can be longer than the wire's ids allow.
 const optionWireId = (index: number): string => String(index + 1)
 
-export const customSlackApprovals = (link: ExternalConversationLink): boolean =>
+export const customSlackApprovals = (link: Pick<ExternalConversationLink, 'source'>): boolean =>
   link.source === 'slack' && customConnectorServer() !== null
 
-function approvalCommandNeedsRedaction(body: AgentJournalRenderItem['body']): boolean {
+export function approvalCommandNeedsRedaction(body: AgentJournalRenderItem['body']): boolean {
   return (
     body.kind === 'approval' &&
     [body.executionCommand, body.executionCwd].some(
@@ -192,17 +192,18 @@ export function pendingChatPrompt(
     link
   )
   const custom = customSlackApprovals(link)
+  if (custom && approvalCommandNeedsRedaction(original.body)) {
+    // The agent can repeat the credential where no filter knows it, so none of its words go out.
+    // Never answerable: without an option orca-connector's card doesn't say why there are no buttons.
+    const options = [{ id: 'orca', label: 'Answer in Orca', intent: 'reject_once' as const }]
+    return { kind: 'approval', promptId, tool: 'Run a command?', options }
+  }
   const summary = custom
     ? formatExplainedApprovalSummary(body, tool)
     : formatConnectorApprovalSummary(body, tool, {
         markdown: link.source !== 'telegram' && link.source !== 'imessage'
       })
-  // Without its command, a connector server names the approval and leaves the answer to Orca.
-  const sendsCommand =
-    custom &&
-    !body.personOnly &&
-    Boolean(body.executionCommand) &&
-    !approvalCommandNeedsRedaction(original.body)
+  const sendsCommand = custom && !body.personOnly && Boolean(body.executionCommand)
   return {
     kind: 'approval',
     promptId,

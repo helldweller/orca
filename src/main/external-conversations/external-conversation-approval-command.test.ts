@@ -14,6 +14,7 @@ import { connectorSnapshot } from '../connector-cloud/connector-snapshot'
 import { AnsweredPrompts } from './external-conversation-answered-prompts'
 import { chatPaneKey, type ChatNews, type ConversationChat } from './external-conversation-chat'
 import { answerChatPrompt, pendingChatPrompt } from './external-conversation-chat-prompts'
+import type { ConversationEvent } from './external-conversation-events'
 import { approvalOptionId, connectorWireId } from './external-conversation-wire-id'
 
 const custom = vi.hoisted(() => ({ enabled: true }))
@@ -74,6 +75,32 @@ function approval(body: AgentJournalApprovalItem, revision = 3) {
   return prompt
 }
 
+function answeredPrompts(deps: Partial<ConstructorParameters<typeof AnsweredPrompts>[0]>) {
+  return new AnsweredPrompts({
+    store: {
+      getRepos: () => [],
+      getWorktreeMeta: () => undefined,
+      setWorktreeMeta: () => {},
+      getAllWorktreeMeta: () => ({}),
+      getFolderWorkspaces: () => [
+        {
+          id: 'folder-1',
+          externalConversations: [{ ...link, paneKey: chatPaneKey(link.sessionId!) }]
+        }
+      ]
+    },
+    readHookRow: () => null,
+    pendingPrompt: () => null,
+    pendingPrompts: () => [],
+    openAsyncQuestionId: () => null,
+    resolvedPrompt: () => null,
+    now: () => 1,
+    emit: () => {},
+    news: () => {},
+    ...deps
+  })
+}
+
 function openCodePermission(file: string, withAnnouncement = false) {
   const fixture = new URL(`../acp/fixtures/${file}.jsonl`, import.meta.url)
   const frames = readFileSync(fixture, 'utf8')
@@ -108,25 +135,81 @@ function codexApproval(params: Record<string, unknown>, method = codexMethod) {
 }
 
 describe('self-hosted Slack approval commands', () => {
-  const token = 'xoxe.xoxb-123456789012345678901234'
   it.each([
-    ['command', { ...claudeBody(undefined, { command: `printf '%s' '${token}'` }) }],
-    ['folder', { ...claudeBody(), executionCwd: `/srv/${token}` }]
-  ])('names an approval with a credential in its %s but keeps it in Orca', async (_part, body) => {
-    const { chat, item } = approvalChat(body)
-    const prompt = approval(body)
-    expect(prompt.tool).toBe('Bash')
-    expect(prompt).not.toHaveProperty('command')
-    expect(prompt).not.toHaveProperty('cwd')
-    expect(JSON.stringify(prompt)).not.toContain(token)
-    await expect(
-      answerChatPrompt(chat, link, {
-        promptId: item.itemId,
-        optionId: approvalOptionId(item, body, body.options[0]!),
-        signal: new AbortController().signal
+    ['command', (secret: string) => ({ executionCommand: `curl -H 'x: Bearer ${secret}'` })],
+    ['folder', (secret: string) => ({ executionCwd: `/srv/Bearer ${secret}` })]
+  ])(
+    'tells Slack none of the agent’s words when its %s holds a credential',
+    async (_part, hide) => {
+      const secret = 'a1b2c3d4e5f6a7b8c9d0e1f2'
+      const { body: agentBody } = acpPermissionPresentation(
+        {
+          sessionId: 's',
+          toolCall: {
+            toolCallId: 't',
+            kind: 'execute',
+            title: `Use ${secret}`,
+            rawInput: { command: 'make' }
+          },
+          options: [{ optionId: 'yes', name: `Allow ${secret}`, kind: 'allow_once' }]
+        },
+        `Needs ${secret}`
+      )
+      if (agentBody.kind !== 'approval') {
+        throw new Error('expected an ACP approval')
+      }
+      const body = { ...agentBody, displayName: `Shell ${secret}`, ...hide(secret) }
+      const { chat, item } = approvalChat(body)
+      const prompt = approval(body)
+      const events: ConversationEvent[] = [{ kind: 'prompt', ...pane, prompt }]
+      const prompts = answeredPrompts({
+        pendingPrompts: () => [{ itemId: 'next', observedAt: 1 }],
+        resolvedPrompt: () => ({
+          ...item,
+          sequence: 1,
+          observedAt: 1,
+          body: {
+            ...body,
+            resolution: {
+              state: 'resolved',
+              selectedOptionId: 'yes',
+              resolvedBy: 'me',
+              resolvedAt: 1
+            }
+          }
+        }),
+        emit: (event) => events.push(event)
       })
-    ).resolves.toEqual({ outcome: 'refused', reason: 'option_not_offered' })
-  })
+      const paneKey = chatPaneKey(link.sessionId!)
+      prompts.saw({
+        kind: 'prompt',
+        ...pane,
+        paneKey,
+        prompt: { ...prompt, open: { sessionId: link.sessionId! } }
+      })
+      prompts.settle(paneKey)
+      await vi.waitFor(() => expect(events).toHaveLength(2))
+
+      const told = events.map((event) => toConnectorEvent(event, new Set()))
+      expect(told).toMatchObject([
+        { prompt: { kind: 'approval', tool: 'Run a command?' } },
+        { answered: true }
+      ])
+      expect(JSON.stringify(told)).not.toContain(secret)
+      for (const optionId of [
+        prompt.options[0]!.id,
+        approvalOptionId(item, body, body.options[0]!)
+      ]) {
+        await expect(
+          answerChatPrompt(chat, link, {
+            promptId: item.itemId,
+            optionId,
+            signal: new AbortController().signal
+          })
+        ).resolves.toEqual({ outcome: 'refused', reason: 'option_not_offered' })
+      }
+    }
+  )
 
   it('uses the captured Claude request even when its command is in the description or beside a different code block', () => {
     const inline = approval(claudeBody('Create empty probe file. Run touch c9-probe-fg.txt.'))
@@ -334,23 +417,9 @@ describe('self-hosted Slack approval commands', () => {
     const shown = approval(claudeBody())
     let pending = shown
     const news: ChatNews[] = []
-    const prompts = new AnsweredPrompts({
-      store: {
-        getRepos: () => [],
-        getWorktreeMeta: () => undefined,
-        setWorktreeMeta: () => {},
-        getAllWorktreeMeta: () => ({}),
-        getFolderWorkspaces: () => [
-          { id: 'folder-1', externalConversations: [{ ...link, paneKey }] }
-        ]
-      },
-      readHookRow: () => null,
+    const prompts = answeredPrompts({
       pendingPrompt: () => pending,
       pendingPrompts: () => [{ itemId: shown.promptId, observedAt: 1 }],
-      openAsyncQuestionId: () => null,
-      resolvedPrompt: () => null,
-      now: () => 1,
-      emit: () => {},
       news: (entry) => news.push(entry)
     })
     prompts.saw({ kind: 'prompt', ...pane, paneKey, prompt: shown })

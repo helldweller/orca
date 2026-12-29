@@ -16,6 +16,7 @@ import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import { PROMPT_ATTENTION_HOLD_MS } from '../native-chat/agent-session-wire/observations/structured-agent-session-prompt-hold'
 import { chatPaneKey, type ChatNews } from './external-conversation-chat'
 import {
+  approvalCommandNeedsRedaction,
   approvalTermsChanged,
   customSlackApprovals,
   isAsyncQuestionPrompt
@@ -228,7 +229,11 @@ export class AnsweredPrompts {
         }
         this.settling.delete(paneKey)
         if (!unanswered) {
-          const label = answeredWith(item)
+          const hidden =
+            item &&
+            customSlackApprovals(shown.conversation) &&
+            approvalCommandNeedsRedaction(item.body)
+          const label = hidden ? undefined : answeredWith(item)
           this.deps.emit({ ...shown, answered: true, ...(label ? { answeredWith: label } : {}) })
         }
         this.next(paneKey)

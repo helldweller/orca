@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 import { setAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { setSecretStore } from '#shared/secure-storage/secret-store'
-import { botHomeFolder } from '../bots/workspaces/bot-home'
+import { botHomeFolder, localBotHomeFilesystem } from '../bots/workspaces/bot-home'
 import { setMainHttpClient } from '../network/http-client'
 import { initializeTeamCapabilities } from '../orca-profiles/cloud-auth/initialize-team-capabilities'
 import { getOrcaCloudAuthConfig } from '../orca-profiles/cloud-auth/profile-cloud-auth-config'
@@ -52,6 +52,7 @@ const settingsFile = () => join(home.dir, '.orca', 'custom-connector-server.enc'
 let requests: { url: string; token: string | null }[] = []
 let refusesToken = false
 let quitting = false
+let botsWritten: (() => void)[] = []
 
 function signInToOrca(): void {
   vi.stubEnv('ORCA_CLOUD_API_URL', AUTH)
@@ -79,6 +80,10 @@ async function restartedConnector(bots: { id: string; folder: string }[] = []) {
   await loadCustomConnectorServer()
   const runtime = new OrcaRuntimeService()
   vi.spyOn(runtime, 'getExternalConversationSeam').mockReturnValue(fakeSeam().seam)
+  vi.spyOn(runtime, 'onBotsWritten').mockImplementation((listener) => {
+    botsWritten.push(listener)
+    return () => {}
+  })
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: createConnectorCloud reads only these, and the hosts below only once it connects.
   const deps = {
     runtime,
@@ -92,7 +97,12 @@ async function restartedConnector(bots: { id: string; folder: string }[] = []) {
     kind: 'desktop',
     isFenced: () => quitting,
     gitHubInstallations: { onChange: () => {} },
-    google: { refresh: async () => {}, works: () => false, onChange: () => {} },
+    google: {
+      refresh: async () => {},
+      botsWritten: async (hello: () => void) => hello(),
+      works: () => false,
+      onChange: () => {}
+    },
     webhooks: { pausing: () => false, helloAnswered: () => {}, onConfirmed: () => {} }
   } as unknown as Parameters<typeof createConnectorCloud>[0]
   return createConnectorCloud(deps)
@@ -103,6 +113,7 @@ beforeEach(() => {
   requests = []
   refusesToken = false
   quitting = false
+  botsWritten = []
   vi.stubEnv('ORCA_CLOUD_API_URL', '')
   vi.stubEnv('ORCA_CLOUD_CLIENT_ID', '')
   vi.stubEnv('ORCA_CONNECTOR_URL', '')
@@ -324,11 +335,19 @@ describe('turned on', () => {
 })
 
 describe('what a bot is for', () => {
-  const soul = () => join(botHomeFolder({ folder: 'reviewer' }), 'SOUL.md')
+  const soul = (folder: string) => join(botHomeFolder({ folder }), 'SOUL.md')
+  const bot = (folder: string) => ({
+    id: folder,
+    name: folder,
+    folder,
+    agent: 'claude',
+    members: [],
+    slackApps: folder === 'reviewer' ? [{ appId: 'A1', teamId: 'T1' }] : []
+  })
 
-  /** What the hellos say the bot is for, before and after a new SOUL.md, without repeats. */
+  /** Each new pair of purposes the hellos say, for a bot in Slack and one the owner then connects. */
   async function helloPurposes(): Promise<unknown[]> {
-    const said: unknown[] = []
+    const said: string[] = []
     let polls = 0
     const edited = Promise.withResolvers<void>()
     setMainHttpClient({
@@ -337,7 +356,8 @@ describe('what a bot is for', () => {
           return Response.json({ connectorToken: 'orca-connector-token', expiresAt: FAR_FUTURE })
         }
         if (url.endsWith('/hello')) {
-          said.push(JSON.parse(String(init?.body)).bots[0].botPurpose)
+          const { bots } = JSON.parse(String(init?.body))
+          said.push(bots.map((entry: { botPurpose?: string }) => entry.botPurpose ?? '-').join())
           return Response.json({ helloRev: said.length })
         }
         if (!url.endsWith('/poll')) {
@@ -353,16 +373,25 @@ describe('what a bot is for', () => {
       },
       proxySession: () => null
     })
-    mkdirSync(join(soul(), '..'), { recursive: true })
-    writeFileSync(soul(), '# Reviewer\n\nReviews pull requests.\n')
-    const bot = { id: 'bot-1', name: 'Reviewer', folder: 'reviewer', agent: 'claude', members: [] }
-    const cloud = await restartedConnector([bot])
+    for (const folder of ['reviewer', 'diary']) {
+      mkdirSync(botHomeFolder({ folder }), { recursive: true })
+      writeFileSync(soul(folder), `# ${folder}\n\nThe ${folder}.\n`)
+    }
+    const read = vi.spyOn(localBotHomeFilesystem, 'readText')
+    const bots = [bot('reviewer'), bot('diary')]
+    const cloud = await restartedConnector(bots)
+    const says = (purposes: string) =>
+      vi.waitFor(() => expect(said).toContain(purposes)).catch(() => {})
     try {
       cloud?.connect()
       await cloud?.withConnection(async () => {
-        writeFileSync(soul(), '# Reviewer\n\nTriages flaky tests.\n')
+        writeFileSync(soul('reviewer'), '# reviewer\n\nA new job.\n')
         edited.resolve()
-        await vi.waitFor(() => expect(said).toContain('Triages flaky tests.')).catch(() => {})
+        await says('A new job.,-')
+        expect(read).not.toHaveBeenCalledWith(soul('diary'))
+        bots[1]!.slackApps.push({ appId: 'A2', teamId: 'T1' })
+        botsWritten.forEach((listener) => listener())
+        await says('A new job.,The diary.')
       })
     } finally {
       quitting = true
@@ -371,14 +400,18 @@ describe('what a bot is for', () => {
     return [...new Set(said)]
   }
 
-  it('goes to the owner’s own server, and again once SOUL.md says something else', async () => {
+  it('goes to the owner’s own server for a bot in Slack, and again once it changes', async () => {
     await saveCustomConnectorServer({ enabled: true, url: OWN, token: OWN_TOKEN })
-    expect(await helloPurposes()).toEqual(['Reviews pull requests.', 'Triages flaky tests.'])
+    expect(await helloPurposes()).toEqual([
+      'The reviewer.,-',
+      'A new job.,-',
+      'A new job.,The diary.'
+    ])
   })
 
   it('stays out of Orca Cloud while sharing is off', async () => {
     signInToOrca()
-    expect(await helloPurposes()).toEqual([undefined])
+    expect(await helloPurposes()).toEqual(['-,-'])
   })
 })
 

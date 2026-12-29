@@ -3,14 +3,14 @@
 import { teamSharingOn } from '../bots/team-share/team-sharing-switch'
 import { join } from 'node:path'
 import { CONNECTOR_LIMITS } from '../../../cloud/packages/connector-contract/src/connector-limits'
-import type { Bot } from '#shared/bot-types'
+import { botSlackApps, type Bot } from '#shared/bot-types'
 import { soulSpecialty } from '#shared/bot-roster'
 import { SerialRerun } from '#shared/concurrency/serial-rerun'
 import { botHomeFolder, localBotHomeFilesystem } from '../bots/workspaces/bot-home'
 import { customConnectorServer } from './custom-connector-server'
 
 export type ConnectorBotPurposesDeps = {
-  bots: () => readonly Pick<Bot, 'id' | 'folder' | 'shares'>[]
+  bots: () => readonly Pick<Bot, 'id' | 'folder' | 'shares' | 'slack' | 'slackApps'>[]
   /** SOUL.md's text, or null when it can't be read. */
   readSoul?: (bot: Pick<Bot, 'folder'>) => Promise<string | null>
 }
@@ -53,15 +53,15 @@ export class ConnectorBotPurposes {
 
   private async read(): Promise<void> {
     // Only a shared bot's, while sharing is on: nobody else is shown it, and each read is a file.
-    // The owner's own server gets every bot's.
-    const shared = customConnectorServer()
-      ? this.deps.bots()
+    // The owner's own server may be shared at work: only a bot with a Slack app, which shows it there.
+    const told = customConnectorServer()
+      ? this.deps.bots().filter((bot) => botSlackApps(bot).length > 0)
       : teamSharingOn()
         ? this.deps.bots().filter((bot) => (bot.shares?.length ?? 0) > 0)
         : []
     const read = this.deps.readSoul ?? readSoul
     const next = new Map<string, string>()
-    for (const bot of shared) {
+    for (const bot of told) {
       const purpose = helloBotPurpose(await read(bot).catch(() => null))
       if (purpose) {
         next.set(bot.id, purpose)

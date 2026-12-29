@@ -100,7 +100,7 @@ function sharedWith(shares: readonly BotShare[] | undefined): { sharedWith?: Con
   return people.length > 0 ? { sharedWith: people } : {}
 }
 
-// Only a shared bot's, so none while sharing is off; the owner's own server gets every bot's.
+// Only a shared bot's, so none while sharing is off; the owner's own server gets a Slack bot's.
 function purposeField(botPurpose: string | undefined): { botPurpose?: string } {
   return botPurpose && (teamSharingOn() || customConnectorServer()) ? { botPurpose } : {}
 }

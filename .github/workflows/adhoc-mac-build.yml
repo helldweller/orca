@@ -29,8 +29,8 @@ permissions:
   contents: read
 
 env:
-  SOURCE_SHA: a416efac959fb6826b2d437e519da1c39f8da8cf
-  VERSION: 1.4.324
+  SOURCE_SHA: 40b6ab742fd94face5e215212de1ada448c031b4
+  VERSION: 1.4.326
   ORCA_BACKGROUND_LAUNCH: '1'
 
 jobs:
@@ -66,16 +66,38 @@ jobs:
           pnpm run ensure:electron-runtime
         env:
           NODE_OPTIONS: --max-old-space-size=4096
+      - uses: ./.github/actions/build-bun-aot-runtime-asset
+        with:
+          out-dir: ${{ runner.temp }}/bun-aot-runtime
+      # The step above may fail without stopping the build. Packaging signs both files again: with the same names and signature the result must equal these.
+      - name: Take the orca-runtime built here
+        run: |
+          built="$RUNNER_TEMP/bun-aot-runtime/orca-runtime-darwin-${{ matrix.arch }}"
+          for file in "$built" "$built.libsqlite3.dylib"; do
+            [ -f "$file" ] || { echo "::error::No $file"; exit 1; }
+          done
+          mkdir "$RUNNER_TEMP/own"
+          cp "$built" "$RUNNER_TEMP/own/orca-runtime"
+          cp "$built.libsqlite3.dylib" "$RUNNER_TEMP/own/orca-runtime.libsqlite3.dylib"
+          entitlements="$PWD/resources/build/entitlements.mac.plist"
+          cd "$RUNNER_TEMP/own"
+          codesign --force --sign - orca-runtime.libsqlite3.dylib
+          codesign --force --sign - --entitlements "$entitlements" orca-runtime
+          shasum -a 256 orca-runtime orca-runtime.libsqlite3.dylib | tee orca-runtime.sums
+          codesign -dvvv orca-runtime 2>&1 | grep '^CDHash=' | tee -a orca-runtime.sums
       - name: Package
         run: |
           pnpm exec electron-builder --config config/electron-builder.config.cjs \
             --mac dmg --${{ matrix.arch }} --publish never -c.mac.identity=- \
             -c.copyright="Unofficial build by orca fork. Orca is by stablyai."
           mkdir out-fork
+          cp "$RUNNER_TEMP/own/orca-runtime.sums" out-fork/
           mv dist/*.dmg "out-fork/orca-$VERSION-macos-${{ matrix.arch }}-fork.dmg"
           (cd out-fork && shasum -a 256 ./*.dmg | tee "SHA256SUMS-${{ matrix.arch }}")
         env:
           ORCA_BUILD_COMMIT: ${{ env.SOURCE_SHA }}
+          ORCA_BUNDLED_BUN_AOT_RUNTIME: ${{ runner.temp }}/own/orca-runtime
+          ORCA_REQUIRE_BUNDLED_BUN_AOT_RUNTIME: '1'
           NODE_OPTIONS: --max-old-space-size=4096
       - uses: actions/upload-artifact@v7
         with:
@@ -83,10 +105,28 @@ jobs:
           path: out-fork
           retention-days: 1
           compression-level: 0
+      # Checked on the same Mac: a second one may never come.
+      - uses: actions/checkout@v6
+        with:
+          path: fork-check
+          sparse-checkout: .github/scripts/fork-mac-check.mjs
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: Check the app
+        run: node fork-check/.github/scripts/fork-mac-check.mjs out-fork/*.dmg "$VERSION" check-out/app app
+      - name: Check updates
+        if: ${{ !cancelled() && hashFiles('fork-check/.github/scripts/fork-mac-check.mjs') != '' }}
+        run: node fork-check/.github/scripts/fork-mac-check.mjs out-fork/*.dmg "$VERSION" check-out/updates updates
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: check-${{ matrix.arch }}
+          path: check-out
+          retention-days: 1
+          if-no-files-found: ignore
 
   check:
-    needs: build
-    if: ${{ !cancelled() }}
+    if: inputs.build_run != ''
     strategy:
       fail-fast: false
       matrix:

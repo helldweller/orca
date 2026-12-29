@@ -14,10 +14,13 @@ import { initializeTeamCapabilities } from '../orca-profiles/cloud-auth/initiali
 import { getOrcaCloudAuthConfig } from '../orca-profiles/cloud-auth/profile-cloud-auth-config'
 import { linkOrcaProfileToCloud } from '../orca-profiles/cloud-auth/profile-cloud-index'
 import { signInCloudSession } from '../orca-profiles/cloud-session/profile-cloud-session-owner'
+import { startOrcadDesktopPushService } from '../orcad/host-runtime/orcad-desktop-push'
 import { ensureActiveOrcaProfile } from '../orca-profiles/profile-index-store'
 import { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { RpcDispatcher } from '../runtime/rpc/dispatcher'
 import { BOT_CONNECTOR_SERVER_METHODS } from '../runtime/rpc/methods/bots/connectors/connector-server'
+import { startDesktopPushService } from '../startup/cloud-startup/main-process-push-startup'
+import { mainProcessState } from '../startup/main-process-state'
 import { createConnectorCloud } from './connector-cloud-install'
 import { ConnectorTurnEvents } from './connector-turn-events'
 import {
@@ -34,6 +37,8 @@ vi.mock('node:os', async (importOriginal) => ({
   ...(await importOriginal<typeof Os>()),
   homedir: () => home.dir
 }))
+
+vi.mock('electron', () => ({ app: { getVersion: () => '1.0.0' } }))
 
 const FAR_FUTURE = 4_000_000_000_000
 const AUTH = 'https://auth.test'
@@ -97,7 +102,8 @@ beforeEach(() => {
   setAppEnvironment({
     isPackaged: () => false,
     getVersion: () => '1.0.0',
-    getPath: () => home.dir
+    getPath: () => home.dir,
+    onWillQuit: () => {}
   } as unknown as Parameters<typeof setAppEnvironment>[0])
   setSecretStore({
     isEncryptionAvailable: () => true,
@@ -221,6 +227,37 @@ describe('turned on', () => {
       { url: `${OWN}/v1/connector/poll`, token: `Bearer ${OWN_TOKEN}` },
       { url: `${OWN}/v1/shares/mine`, token: `Bearer ${OWN_TOKEN}` }
     ])
+  })
+
+  it('lets no phone register for push through Orca’s gateway, on a desktop or a server', async () => {
+    const registrars = async (): Promise<string[]> => {
+      await loadCustomConnectorServer()
+      const started: string[] = []
+      const host = (name: string): OrcaRuntimeService => {
+        const runtime = new OrcaRuntimeService()
+        vi.spyOn(runtime, 'setMobilePushRegistrar').mockImplementation(() => started.push(name))
+        return runtime
+      }
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: push startup reads only these.
+      const rpc = {
+        getE2EEKeypair: () => ({ publicKey: new Uint8Array(32) }),
+        getDeviceRegistry: () => ({}),
+        getPushUnregisterOutbox: () => ({ pending: () => [] }),
+        setOnPushUnregisterQueued: () => {}
+      } as unknown as Parameters<typeof startDesktopPushService>[0]
+      startOrcadDesktopPushService(host('server'), rpc)
+      mainProcessState.core.runtime = host('desktop')
+      startDesktopPushService(rpc)
+      // The desktop loads the service first.
+      await import('../runtime/push/desktop-push-service')
+      await import('../notifications/execution-host-push-coverage')
+      await new Promise(setImmediate)
+      mainProcessState.core.runtime = null
+      return started
+    }
+    expect(await registrars()).toEqual(['server', 'desktop'])
+    await saveCustomConnectorServer({ enabled: true, url: OWN, token: OWN_TOKEN })
+    expect(await registrars()).toEqual([])
   })
 
   it('says so when the server refuses the token without a word', async () => {
